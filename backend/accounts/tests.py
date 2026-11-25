@@ -610,6 +610,7 @@ class ProfilePhotoTests(AuthTestCase):
         self.upload()
 
         response = self.client.get(reverse('auth-photo'))
+        self.addCleanup(response.close)
 
         self.assertEqual(response['Content-Type'], 'image/jpeg')
         self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
