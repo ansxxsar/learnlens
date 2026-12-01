@@ -3265,3 +3265,73 @@ main:focus {
   text-align: center;
   text-decoration: none;
 }
+
+
+/* Decorative background on the sign-in, registration and sign-out pages. */
+.auth-page--backdrop {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100vh - 76px);
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+/* Two soft colour glows. */
+.auth-page--backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  z-index: -2;
+  background:
+    radial-gradient(
+      circle at 22% 28%,
+      color-mix(in srgb, var(--color-highlight) 38%, transparent),
+      transparent 30%
+    ),
+    radial-gradient(
+      circle at 78% 72%,
+      color-mix(in srgb, var(--color-accent) 34%, transparent),
+      transparent 32%
+    ),
+    radial-gradient(
+      circle at 82% 18%,
+      color-mix(in srgb, var(--color-status-done-text) 14%, transparent),
+      transparent 24%
+    );
+  filter: blur(40px);
+}
+
+/* A faint dotted grid that fades out toward the edges. */
+.auth-page--backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-text) 16%, transparent) 1px,
+    transparent 1.5px
+  );
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse at center, #000 20%, transparent 72%);
+  pointer-events: none;
+}
+
+.auth-page--backdrop .auth-panel {
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-page--backdrop::before {
+    animation: backdrop-drift 24s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes backdrop-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3%, -2%, 0) scale(1.06);
+  }
+}

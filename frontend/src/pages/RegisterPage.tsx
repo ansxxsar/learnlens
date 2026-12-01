@@ -5,7 +5,7 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle";
 export function RegisterPage() {
   useDocumentTitle("Create account");
   return (
-    <AuthLayout>
+    <AuthLayout backdrop>
       <RegisterContainer />
     </AuthLayout>
   );

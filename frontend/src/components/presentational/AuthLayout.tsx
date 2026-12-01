@@ -4,9 +4,11 @@ import { BrandLink } from "./BrandLink";
 
 interface AuthLayoutProps {
   children: ReactNode;
+  // Sign-in, registration and sign-out: a decorative background behind the card.
+  backdrop?: boolean;
 }
 
-export function AuthLayout({ children }: AuthLayoutProps) {
+export function AuthLayout({ children, backdrop = false }: AuthLayoutProps) {
   return (
     <div className="app">
       <header className="app-header">
@@ -15,7 +17,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         <ThemeSwitcherContainer />
       </header>
 
-      <main className="auth-page">{children}</main>
+      <main
+        className={backdrop ? "auth-page auth-page--backdrop" : "auth-page"}
+      >
+        {children}
+      </main>
     </div>
   );
 }

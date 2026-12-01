@@ -5,7 +5,7 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle";
 export function SignInPage() {
   useDocumentTitle("Sign in");
   return (
-    <AuthLayout>
+    <AuthLayout backdrop>
       <SignInContainer />
     </AuthLayout>
   );
