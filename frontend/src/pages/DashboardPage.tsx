@@ -52,7 +52,7 @@ export function DashboardPage() {
       <main>
         <MyCoursesContainer
           title="My courses"
-          viewAllTo={COURSES_PATH}
+          titleTo={COURSES_PATH}
           emptyMessage="You are not enrolled in any course yet. Your teacher or an administrator will add you."
         />
 

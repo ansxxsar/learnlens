@@ -30,7 +30,7 @@ export function TeacherHomePage({ name }: TeacherHomePageProps) {
       <main>
         <MyCoursesContainer
           title="Courses I teach"
-          viewAllTo={COURSES_PATH}
+          titleTo={COURSES_PATH}
           emptyMessage="You do not teach any course yet. An administrator will add you to your courses."
         />
       </main>

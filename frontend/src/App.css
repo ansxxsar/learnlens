@@ -3336,19 +3336,34 @@ main:focus {
   }
 }
 
-/* Dashboard: "View all courses" beside the section heading. */
-.my-courses__heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px 16px;
+/* Dashboard: the "My courses" heading opens the courses page. */
+.my-courses__title-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 6px;
 }
 
-.my-courses__all {
+.my-courses__title-arrow {
   color: var(--color-accent-text);
-  font-weight: 700;
-  text-underline-offset: 4px;
+  transition: transform 160ms ease;
+}
+
+.my-courses__title-link:hover {
+  color: var(--color-accent-text);
+}
+
+.my-courses__title-link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .my-courses__title-link:hover .my-courses__title-arrow {
+    transform: translateX(4px);
+  }
 }
 
 /* Courses page. */
