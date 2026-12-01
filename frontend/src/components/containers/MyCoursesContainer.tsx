@@ -1,15 +1,19 @@
 import { useMyCourses } from "../../hooks/useMyCourses";
 import { CourseCard } from "../presentational/CourseCard";
 import { Skeleton } from "../presentational/Skeleton";
+import { Link } from "react-router-dom";
 
 interface MyCoursesContainerProps {
   title: string;
   emptyMessage: string;
+  // Link to the full courses page, shown beside the heading.
+  viewAllTo?: string;
 }
 
 export function MyCoursesContainer({
   title,
   emptyMessage,
+  viewAllTo,
 }: MyCoursesContainerProps) {
   const { courses, isLoading, error } = useMyCourses();
 
@@ -19,9 +23,16 @@ export function MyCoursesContainer({
       id="courses"
       aria-labelledby="my-courses-title"
     >
-      <div className="section-heading">
-        <span className="eyebrow">Courses</span>
-        <h2 id="my-courses-title">{title}</h2>
+      <div className="my-courses__heading">
+        <div className="section-heading">
+          <span className="eyebrow">Courses</span>
+          <h2 id="my-courses-title">{title}</h2>
+        </div>
+        {viewAllTo && courses.length > 0 && (
+          <Link className="my-courses__all" to={viewAllTo}>
+            View all courses →
+          </Link>
+        )}
       </div>
 
       {isLoading && <Skeleton label="Loading your courses" variant="cards" />}

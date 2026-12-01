@@ -16,19 +16,22 @@ import { ErrorBoundary } from "./components/containers/ErrorBoundary";
 import { Toaster } from "./components/containers/Toaster";
 import { SkipLink } from "./components/presentational/SkipLink";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { CoursesPage } from "./pages/CoursesPage";
+import { COURSES_PATH } from "./utils/coursesNavigation";
 
 function App() {
   const loadSession = useAppStore((state) => state.loadSession);
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
 
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
 
   // A new page starts at the top, even after a long page was scrolled down.
+  // A link to a section ("/#progress") scrolls there instead (DashboardPage).
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, [pathname]);
+    if (!hash) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname, hash]);
 
   return (
     <ErrorBoundary>
@@ -38,6 +41,7 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/account" element={<AccountPage />} />
           {/* Not "/courses": the dev server sends that path to the API. */}
+          <Route path={COURSES_PATH} element={<CoursesPage />} />
           <Route path="/course/:courseId" element={<CoursePage />} />
           <Route
             path="/course/:courseId/gradebook"

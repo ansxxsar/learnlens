@@ -3,29 +3,30 @@ import { ProgressContainer } from "../components/containers/ProgressContainer";
 import { PageHeader } from "../components/presentational/PageHeader";
 import { useAppStore } from "../store/useAppStore";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { MainNav } from "../components/presentational/MainNav";
+import { COURSES_PATH } from "../utils/coursesNavigation";
 
 export function DashboardPage() {
   useDocumentTitle("My courses");
   // Loaded by ProgressContainer below; the hero shows the same streak.
   const progress = useAppStore((state) => state.progress);
+  const { hash } = useLocation();
+
+  // "Progress" in the header links to /#progress; the section only exists
+  // once the progress has loaded, so scroll when it appears.
+  useEffect(() => {
+    if (hash !== "#progress" || !progress) return;
+    document
+      .getElementById("progress")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [hash, progress]);
 
   return (
     <div className="app">
       <PageHeader>
-        <nav className="navigation" aria-label="Main navigation">
-          <a
-            className="navigation__link navigation__link--active"
-            href="#dashboard"
-          >
-            Dashboard
-          </a>
-          <a className="navigation__link" href="#courses">
-            Courses
-          </a>
-          <a className="navigation__link" href="#progress">
-            Progress
-          </a>
-        </nav>
+        <MainNav showProgress />
       </PageHeader>
 
       <section className="hero" id="dashboard">
@@ -51,6 +52,7 @@ export function DashboardPage() {
       <main>
         <MyCoursesContainer
           title="My courses"
+          viewAllTo={COURSES_PATH}
           emptyMessage="You are not enrolled in any course yet. Your teacher or an administrator will add you."
         />
 

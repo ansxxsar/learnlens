@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { DailyProgress, StudentProfile } from "../../types";
 import { Avatar } from "./Avatar";
 import { RoleBadge } from "./RoleBadge";
+import { COURSES_PATH } from "../../utils/coursesNavigation";
 
 interface UserMenuProps {
   student: StudentProfile;
@@ -123,10 +124,12 @@ export function UserMenu({ student, progress }: UserMenuProps) {
             >
               My account
             </Link>
-            {/* Assignments live inside courses, so this opens the course list. */}
+            {/* Assignments live inside courses, so this opens the course list.
+                Also the way to the courses page on phones, where the header
+                navigation is hidden. */}
             <Link
               className="user-menu__item"
-              to="/"
+              to={COURSES_PATH}
               role="menuitem"
               onClick={closeMenu}
             >
