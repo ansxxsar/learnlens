@@ -6,7 +6,7 @@ import { AboutPage } from "./pages/AboutPage";
 import { AccountPage } from "./pages/AccountPage";
 import { CoursePage } from "./pages/CoursePage";
 import { GradebookPage } from "./pages/GradebookPage";
-import { HomePage } from "./pages/HomePage";
+import { HomeGate } from "./components/containers/HomeGate";
 import { RegisterPage } from "./pages/RegisterPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SignOutPage } from "./pages/SignOutPage";
@@ -37,8 +37,9 @@ function App() {
     <ErrorBoundary>
       <SkipLink />
       <Routes>
+        {/* Dashboard when signed in, the public landing page otherwise. */}
+        <Route path="/" element={<HomeGate />} />
         <Route element={<RequireAuth />}>
-          <Route path="/" element={<HomePage />} />
           <Route path="/account" element={<AccountPage />} />
           {/* Not "/courses": the dev server sends that path to the API. */}
           <Route path={COURSES_PATH} element={<CoursesPage />} />
