@@ -2544,3 +2544,135 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The approved grade, shown while a newer attempt waits for review. */
+.student-grade--note {
+  margin: 16px 0 0;
+}
+
+/* Banner above an older attempt, and for slow checks. */
+.attempt-viewing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  color: var(--color-status-active-text);
+  background: var(--color-status-active-bg);
+  border-radius: 12px;
+}
+
+.attempt-viewing__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.attempt-viewing .secondary-button {
+  margin-top: 0;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+/* What changed since the previous attempt. */
+.attempt-compare {
+  padding: 14px;
+  background: var(--color-blue-soft);
+  border-radius: 12px;
+}
+
+.attempt-compare h5 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.attempt-compare p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.attempt-compare__list {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attempt-compare__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.attempt-compare__same {
+  color: var(--color-status-idle-text);
+  background: var(--color-status-idle-bg);
+}
+
+/* Every attempt of an assignment, newest first. */
+.attempt-history {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.attempt-history h4 {
+  margin: 0 0 10px;
+  font-family: "Manrope", sans-serif;
+  font-size: 16px;
+}
+
+.attempt-history__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attempt-history__item {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 12px 14px;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.attempt-history__item:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-hover);
+}
+
+.attempt-history__item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.attempt-history__item[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+
+.attempt-history__date {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.attempt-history__result {
+  margin-left: auto;
+  font-weight: 700;
+}

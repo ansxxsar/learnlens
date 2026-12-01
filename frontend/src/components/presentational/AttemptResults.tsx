@@ -1,9 +1,13 @@
 import type { Submission, TestResult } from "../../types";
+import type { AttemptComparison } from "../../utils/attempts";
 import { errorLabels } from "../../utils/testResults";
+import { AttemptComparisonPanel } from "./AttemptComparisonPanel";
 import { FeedbackPanel } from "./FeedbackPanel";
 
 interface AttemptResultsProps {
   attempt: Submission;
+  // Changes since the previous attempt that ran, when there is one.
+  comparison?: AttemptComparison | null;
 }
 
 function OutputBlock({ label, value }: { label: string; value: string }) {
@@ -71,7 +75,7 @@ function ResultItem({ result }: { result: TestResult }) {
 
 // Shows one attempt's progress and, once it has run, its test results. Kept
 // separate from grades: these are automatic checks only.
-export function AttemptResults({ attempt }: AttemptResultsProps) {
+export function AttemptResults({ attempt, comparison }: AttemptResultsProps) {
   const heading = `Attempt ${attempt.attemptNumber}`;
 
   if (attempt.status === "queued" || attempt.status === "running") {
@@ -134,6 +138,8 @@ export function AttemptResults({ attempt }: AttemptResultsProps) {
           </ul>
         </div>
       )}
+
+      {comparison && <AttemptComparisonPanel comparison={comparison} />}
 
       {attempt.feedback && <FeedbackPanel feedback={attempt.feedback} />}
 
