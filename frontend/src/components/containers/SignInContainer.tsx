@@ -2,7 +2,13 @@ import { useEffect } from "react";
 import { useAppStore } from "../../store/useAppStore";
 import { SignInForm } from "../presentational/SignInForm";
 
-export function SignInContainer() {
+interface SignInContainerProps {
+  embedded?: boolean;
+}
+
+export function SignInContainer({
+  embedded = false,
+}: SignInContainerProps = {}) {
   const isAuthenticating = useAppStore((state) => state.isAuthenticating);
   const authError = useAppStore((state) => state.authError);
   const authFieldErrors = useAppStore((state) => state.authFieldErrors);
@@ -18,6 +24,7 @@ export function SignInContainer() {
       isSubmitting={isAuthenticating}
       error={authError}
       fieldErrors={authFieldErrors}
+      embedded={embedded}
       onSubmit={(email, password) => void signIn(email, password)}
     />
   );
