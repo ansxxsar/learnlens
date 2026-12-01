@@ -45,6 +45,11 @@ INSTALLED_APPS = [
     # LearnLens apps
     'accounts',
     'courses',
+    'submissions',
+    'execution',
+    'feedback',
+    'grading',
+    'audit',
 ]
 
 # Custom user model (table "users" in the ERD). Must be set before the first migrate.
@@ -95,6 +100,37 @@ DATABASES = {
 }
 
 
+# API defaults. Every endpoint requires a signed-in user unless a view opts out.
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['accounts.authentication.SessionAuth'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
+    # Counted per IP address, and a whole classroom may share one, so this
+    # cannot be much stricter without blocking students at the start of a class.
+    'DEFAULT_THROTTLE_RATES': {
+        'sign_in': '30/minute',
+        'register': '30/minute',
+        # These two are counted per signed-in user.
+        'change_password': '10/minute',
+        'profile_photo': '30/hour',
+        # Per signed-in user; enough for quick resubmits, not for flooding.
+        'submission': '20/minute',
+    },
+}
+
+# Uploaded files. There is deliberately no MEDIA_URL: photos are only served
+# through an authenticated API view, never as public files.
+MEDIA_ROOT = os.environ.get('DJANGO_MEDIA_ROOT', BASE_DIR / 'media')
+
+# Only this university's email addresses can register.
+REGISTRATION_EMAIL_DOMAIN = 'sdu.edu.kz'
+
+# Cookies travel over HTTPS only, except in local development.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
+
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
 
@@ -119,7 +155,9 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+# Times are stored in UTC (USE_TZ). This zone decides where a day starts for
+# daily progress and streaks: SDU is in Kazakhstan (UTC+5).
+TIME_ZONE = 'Asia/Almaty'
 
 USE_I18N = True
 
@@ -135,3 +173,18 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# Background jobs (execution/tasks.py). Redis is the broker; results are not
+# stored, because workers write their results to the database.
+CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://127.0.0.1:6379/0')
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_ACCEPT_CONTENT = ['json']
+# One job at a time per worker process, so a long run does not hold others.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# A broker outage must not hang the student's request: fail fast, keep the
+# attempt queued and log it (see execution.tasks.enqueue_submission).
+CELERY_TASK_PUBLISH_RETRY = False
+CELERY_BROKER_CONNECTION_TIMEOUT = 2
+CELERY_BROKER_TRANSPORT_OPTIONS = {'socket_connect_timeout': 2, 'socket_timeout': 5}
