@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { StudentProfile, StudentProgress } from "../../types";
+import type { DailyProgress, StudentProfile } from "../../types";
+import { Avatar } from "./Avatar";
+import { RoleBadge } from "./RoleBadge";
 
 interface UserMenuProps {
   student: StudentProfile;
-  progress: StudentProgress | null;
+  progress: DailyProgress | null;
 }
 
 export function UserMenu({ student, progress }: UserMenuProps) {
@@ -12,6 +14,8 @@ export function UserMenu({ student, progress }: UserMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  // Streak and progress are student features.
+  const isStudent = student.accountType !== "teacher";
 
   useEffect(() => {
     if (!isOpen) {
@@ -55,22 +59,30 @@ export function UserMenu({ student, progress }: UserMenuProps) {
       >
         <div>
           <strong>{student.name}</strong>
-          <span>{student.course}</span>
+          <div className="student-profile__meta">
+            <RoleBadge accountType={student.accountType} />
+            <span>{student.course}</span>
+          </div>
         </div>
-        <span className="student-profile__avatar" aria-hidden="true">
-          {student.initials}
-        </span>
+        <Avatar
+          className="student-profile__avatar"
+          initials={student.initials}
+          photoUrl={student.photoUrl}
+        />
       </button>
 
       {isOpen && (
         <div className="user-menu__panel" id={menuId} role="menu">
           <div className="user-menu__header">
-            <span className="student-profile__avatar" aria-hidden="true">
-              {student.initials}
-            </span>
+            <Avatar
+              className="student-profile__avatar"
+              initials={student.initials}
+              photoUrl={student.photoUrl}
+            />
             <div>
               <strong>{student.name}</strong>
               <span>{student.email}</span>
+              <RoleBadge accountType={student.accountType} />
             </div>
           </div>
 
@@ -79,37 +91,47 @@ export function UserMenu({ student, progress }: UserMenuProps) {
               <dt>Course</dt>
               <dd>{student.course}</dd>
             </div>
-            {progress && (
-              <div>
-                <dt>Level</dt>
-                <dd>
-                  {progress.level} · {progress.xp} XP
-                </dd>
-              </div>
+            {isStudent && progress && (
+              <>
+                <div>
+                  <dt>Today</dt>
+                  <dd>{progress.practicedToday ? "Practiced ✓" : "Not yet"}</dd>
+                </div>
+                <div>
+                  <dt>Streak</dt>
+                  <dd>
+                    {progress.streakDays}{" "}
+                    {progress.streakDays === 1 ? "day" : "days"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Tasks</dt>
+                  <dd>
+                    {progress.completedTasks} of {progress.totalTasks} done
+                  </dd>
+                </div>
+              </>
             )}
-            <div>
-              <dt>Streak</dt>
-              <dd>{student.streakDays} days</dd>
-            </div>
           </dl>
 
           <div className="user-menu__actions">
-            <a
+            <Link
               className="user-menu__item"
-              href="#progress"
+              to="/account"
               role="menuitem"
               onClick={closeMenu}
             >
-              View progress
-            </a>
-            <a
+              My account
+            </Link>
+            {/* Assignments live inside courses, so this opens the course list. */}
+            <Link
               className="user-menu__item"
-              href="#assignments"
+              to="/"
               role="menuitem"
               onClick={closeMenu}
             >
-              My assignments
-            </a>
+              My courses
+            </Link>
             <Link
               className="user-menu__item"
               to="/sign-out"
