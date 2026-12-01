@@ -8,6 +8,7 @@ import {
   findApprovedGrade,
   findPreviousRun,
 } from "../../utils/attempts";
+import { readDraft, removeDraft, saveDraft } from "../../utils/drafts";
 import { isPending } from "../../utils/testResults";
 import { AttemptHistory } from "../presentational/AttemptHistory";
 import { AttemptResults } from "../presentational/AttemptResults";
@@ -46,6 +47,11 @@ export function SubmissionContainer({
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pollStartedAt, setPollStartedAt] = useState(() => Date.now());
   const [pollTimedOut, setPollTimedOut] = useState(false);
+  const [restoredDraftAt, setRestoredDraftAt] = useState<Date | null>(null);
+  const [focusLine, setFocusLine] = useState<{
+    line: number;
+    request: number;
+  } | null>(null);
   const { status, run } = useSubmitStatus();
 
   // Starts from the last attempt, so fixing a mistake does not mean retyping.
@@ -57,7 +63,13 @@ export function SubmissionContainer({
         if (!isCurrent) return;
         setAttempts(history);
         const [newest] = history;
-        if (newest) {
+        const draft = readDraft(courseId, assignmentId);
+        if (draft && draft.code !== (newest?.code ?? "")) {
+          // Code typed before a reload or before leaving the page.
+          setCode(draft.code);
+          setLanguage(draft.language);
+          setRestoredDraftAt(new Date(draft.savedAt));
+        } else if (newest) {
           setCode(newest.code);
           if (newest.language) setLanguage(newest.language);
         }
@@ -105,6 +117,38 @@ export function SubmissionContainer({
     };
   }, [courseId, assignmentId, latestId, latestIsPending, pollStartedAt]);
 
+  // What the editor holds compared with the last submitted code.
+  const baseline = latest?.code ?? "";
+  const hasUnsubmittedChanges = code !== baseline && code.trim() !== "";
+
+  // The browser asks before closing or reloading the tab with unsent code.
+  useEffect(() => {
+    if (!hasUnsubmittedChanges) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsubmittedChanges]);
+
+  const keepDraft = (nextCode: string, nextLanguage: ProgrammingLanguage) => {
+    if (nextCode === baseline || !nextCode.trim()) {
+      removeDraft(courseId, assignmentId);
+    } else {
+      saveDraft(courseId, assignmentId, {
+        code: nextCode,
+        language: nextLanguage,
+      });
+    }
+  };
+
+  const discardDraft = () => {
+    removeDraft(courseId, assignmentId);
+    setRestoredDraftAt(null);
+    setCode(baseline);
+    if (latest?.language) setLanguage(latest.language);
+  };
+
   const shown = attempts.find((attempt) => attempt.id === selectedId) ?? latest;
 
   const comparison = useMemo(() => {
@@ -129,6 +173,8 @@ export function SubmissionContainer({
         code,
       );
       setSavedAttempt(attempt.attemptNumber);
+      removeDraft(courseId, assignmentId);
+      setRestoredDraftAt(null);
       setAttempts((current) => [attempt, ...current]);
       setSelectedId(null);
       setPollStartedAt(Date.now());
@@ -155,11 +201,19 @@ export function SubmissionContainer({
         code={code}
         status={status}
         savedAttempt={savedAttempt}
-        onLanguageChange={setLanguage}
+        hasUnsubmittedChanges={hasUnsubmittedChanges}
+        restoredDraftAt={restoredDraftAt}
+        focusLine={focusLine}
+        onLanguageChange={(value) => {
+          setLanguage(value);
+          keepDraft(code, value);
+        }}
         onCodeChange={(value) => {
           setCode(value);
           setSavedAttempt(null);
+          keepDraft(value, language);
         }}
+        onDiscardDraft={discardDraft}
         onSubmit={() => void handleSubmit()}
         onCancel={onClose}
       />
@@ -190,6 +244,7 @@ export function SubmissionContainer({
                 setCode(shown.code);
                 if (shown.language) setLanguage(shown.language);
                 setSavedAttempt(null);
+                keepDraft(shown.code, shown.language ?? language);
               }}
             >
               Put this code in the editor
@@ -205,7 +260,22 @@ export function SubmissionContainer({
         </div>
       )}
 
-      {shown && <AttemptResults attempt={shown} comparison={comparison} />}
+      {shown && (
+        <AttemptResults
+          attempt={shown}
+          comparison={comparison}
+          // Line numbers only match while the editor holds this attempt's code.
+          onShowLine={
+            shown.code === code
+              ? (line) =>
+                  setFocusLine((current) => ({
+                    line,
+                    request: (current?.request ?? 0) + 1,
+                  }))
+              : undefined
+          }
+        />
+      )}
 
       {pollTimedOut && latestIsPending && !isViewingOlder && (
         <div className="attempt-viewing" role="status">

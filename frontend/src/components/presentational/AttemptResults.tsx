@@ -8,6 +8,8 @@ interface AttemptResultsProps {
   attempt: Submission;
   // Changes since the previous attempt that ran, when there is one.
   comparison?: AttemptComparison | null;
+  // Jumps to a line in the editor; absent when the editor holds other code.
+  onShowLine?: (line: number) => void;
 }
 
 function OutputBlock({ label, value }: { label: string; value: string }) {
@@ -75,7 +77,11 @@ function ResultItem({ result }: { result: TestResult }) {
 
 // Shows one attempt's progress and, once it has run, its test results. Kept
 // separate from grades: these are automatic checks only.
-export function AttemptResults({ attempt, comparison }: AttemptResultsProps) {
+export function AttemptResults({
+  attempt,
+  comparison,
+  onShowLine,
+}: AttemptResultsProps) {
   const heading = `Attempt ${attempt.attemptNumber}`;
 
   if (attempt.status === "queued" || attempt.status === "running") {
@@ -141,7 +147,9 @@ export function AttemptResults({ attempt, comparison }: AttemptResultsProps) {
 
       {comparison && <AttemptComparisonPanel comparison={comparison} />}
 
-      {attempt.feedback && <FeedbackPanel feedback={attempt.feedback} />}
+      {attempt.feedback && (
+        <FeedbackPanel feedback={attempt.feedback} onShowLine={onShowLine} />
+      )}
 
       {attempt.testCount === 0 ? (
         <p className="state-message">

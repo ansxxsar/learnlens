@@ -41,6 +41,21 @@
   --color-editor-bg: light-dark(#1e3a5f, #12263f);
   --color-editor-border: light-dark(#1e3a5f, #5b7ba6);
   --color-editor-text: #faf7f5;
+  /* The editor stays dark in both modes, so its syntax colors are fixed. */
+  --color-editor-caret: #f4a6b8;
+  --color-editor-gutter-bg: light-dark(#183253, #0e1f35);
+  --color-editor-gutter-text: #8fa6c4;
+  --color-editor-active-line: rgba(250, 247, 245, 0.06);
+  --color-editor-selection: rgba(244, 166, 184, 0.28);
+  --color-editor-bracket: rgba(124, 224, 195, 0.22);
+  --color-editor-flash: rgba(245, 201, 100, 0.22);
+  --color-syntax-keyword: #f4a6b8;
+  --color-syntax-string: #a8e6a1;
+  --color-syntax-number: #f5c964;
+  --color-syntax-comment: #8fa6c4;
+  --color-syntax-function: #8ec5ff;
+  --color-syntax-type: #7ce0c3;
+  --color-syntax-tag: #ffb4b4;
 
   /* Same in both modes. */
   --color-avatar: #f4a6b8;

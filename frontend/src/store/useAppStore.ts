@@ -10,6 +10,7 @@ import {
   updateProfile as saveProfile,
   uploadProfilePhoto as saveProfilePhoto,
 } from "../services/api";
+import { clearAllDrafts } from "../utils/drafts";
 import type {
   ProgrammingLanguage,
   StudentProfile,
@@ -41,7 +42,11 @@ interface AppState {
   setThemePreference: (preference: ThemePreference) => void;
   loadSession: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  register: (fullName: string, email: string, password: string) => Promise<void>;
+  register: (
+    fullName: string,
+    email: string,
+    password: string,
+  ) => Promise<void>;
   clearAuthErrors: () => void;
   // These throw on failure, so the form that called them can show the error.
   updateProfile: (changes: {
@@ -147,7 +152,9 @@ export const useAppStore = create<AppState>((set) => ({
     try {
       await endSession();
 
-      // Drop every piece of student data so nothing stays visible after sign-out.
+      // Drop every piece of student data so nothing stays visible after sign-out,
+      // including unsubmitted code kept for this tab.
+      clearAllDrafts();
       set({
         progress: null,
         student: null,

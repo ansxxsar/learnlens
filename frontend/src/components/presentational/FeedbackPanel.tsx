@@ -2,6 +2,8 @@ import type { Feedback, FeedbackItem, FeedbackKind } from "../../types";
 
 interface FeedbackPanelProps {
   feedback: Feedback;
+  // When given, line references become buttons that show the line.
+  onShowLine?: (line: number) => void;
 }
 
 const sections: { kind: FeedbackKind; title: string }[] = [
@@ -10,13 +12,31 @@ const sections: { kind: FeedbackKind; title: string }[] = [
   { kind: "next_step", title: "Next step" },
 ];
 
-function Item({ item }: { item: FeedbackItem }) {
+function Item({
+  item,
+  onShowLine,
+}: {
+  item: FeedbackItem;
+  onShowLine?: (line: number) => void;
+}) {
+  const line = item.lineStart;
   return (
     <li>
       {item.message}
       {(item.lineStart !== null || item.criterionTitle) && (
         <span className="feedback-panel__refs">
-          {item.lineStart !== null && <span>Line {item.lineStart}</span>}
+          {line !== null &&
+            (onShowLine ? (
+              <button
+                type="button"
+                className="feedback-panel__line"
+                onClick={() => onShowLine(line)}
+              >
+                Show line {line}
+              </button>
+            ) : (
+              <span>Line {line}</span>
+            ))}
           {item.criterionTitle && <span>Rubric: {item.criterionTitle}</span>}
         </span>
       )}
@@ -25,7 +45,7 @@ function Item({ item }: { item: FeedbackItem }) {
 }
 
 // Explains an attempt. It is practice guidance, never a grade.
-export function FeedbackPanel({ feedback }: FeedbackPanelProps) {
+export function FeedbackPanel({ feedback, onShowLine }: FeedbackPanelProps) {
   return (
     <section className="feedback-panel" aria-label="Feedback">
       <p className="feedback-panel__summary">{feedback.summary}</p>
@@ -40,7 +60,7 @@ export function FeedbackPanel({ feedback }: FeedbackPanelProps) {
             <h5>{title}</h5>
             <ul>
               {items.map((item, index) => (
-                <Item key={index} item={item} />
+                <Item key={index} item={item} onShowLine={onShowLine} />
               ))}
             </ul>
           </div>

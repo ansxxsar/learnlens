@@ -2897,3 +2897,125 @@
     padding: 28px 20px;
   }
 }
+
+/* Code editor (CodeMirror). Token classes come from @lezer/highlight. */
+.code-editor .tok-keyword,
+.code-editor .tok-operatorKeyword,
+.code-editor .tok-modifier {
+  color: var(--color-syntax-keyword);
+}
+
+.code-editor .tok-string,
+.code-editor .tok-string2 {
+  color: var(--color-syntax-string);
+}
+
+.code-editor .tok-number,
+.code-editor .tok-bool,
+.code-editor .tok-atom {
+  color: var(--color-syntax-number);
+}
+
+.code-editor .tok-comment {
+  color: var(--color-syntax-comment);
+  font-style: italic;
+}
+
+.code-editor .tok-variableName.tok-definition,
+.code-editor .tok-function,
+.code-editor .tok-propertyName {
+  color: var(--color-syntax-function);
+}
+
+.code-editor .tok-typeName,
+.code-editor .tok-className,
+.code-editor .tok-namespace {
+  color: var(--color-syntax-type);
+}
+
+.code-editor .tok-tagName,
+.code-editor .tok-attributeName {
+  color: var(--color-syntax-tag);
+}
+
+.code-editor .cm-flashLine {
+  background: var(--color-editor-flash);
+  box-shadow: inset 3px 0 0 var(--color-syntax-number);
+}
+
+.submission-form__label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.submission-form__unsaved {
+  padding: 3px 9px;
+  color: var(--color-status-active-text);
+  background: var(--color-status-active-bg);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.submission-form__hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.submission-form__count--near {
+  color: var(--color-error-text);
+  font-weight: 700;
+}
+
+.submission-form__draft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  color: var(--color-status-active-text);
+  background: var(--color-status-active-bg);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.submission-form__link-button,
+.feedback-panel__line {
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.feedback-panel__line {
+  color: var(--color-accent-text);
+}
+
+.submission-form__link-button:focus-visible,
+.feedback-panel__line:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Placeholder while the editor's code downloads. */
+.code-editor--loading {
+  min-height: 266px;
+  background: var(--color-editor-bg);
+  border: 1px solid var(--color-editor-border);
+  border-radius: 10px;
+}
