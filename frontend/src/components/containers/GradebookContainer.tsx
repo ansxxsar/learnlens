@@ -3,6 +3,7 @@ import { useGradebook } from "../../hooks/useGradebook";
 import type { GradebookCell } from "../../types";
 import { GradebookTable } from "../presentational/GradebookTable";
 import { AttemptReviewContainer } from "./AttemptReviewContainer";
+import { Skeleton } from "../presentational/Skeleton";
 
 interface GradebookContainerProps {
   courseId: number;
@@ -14,7 +15,7 @@ export function GradebookContainer({ courseId }: GradebookContainerProps) {
 
   if (error) return <p className="error-message">{error}</p>;
   if (!gradebook)
-    return <p className="state-message">Loading the gradebook...</p>;
+    return <Skeleton label="Loading the gradebook" variant="table" />;
 
   const waiting = gradebook.cells.filter(
     (cell) => !cell.grade || cell.grade.isOutdated,

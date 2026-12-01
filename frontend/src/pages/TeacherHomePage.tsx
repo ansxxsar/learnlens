@@ -1,11 +1,13 @@
 import { MyCoursesContainer } from "../components/containers/MyCoursesContainer";
 import { PageHeader } from "../components/presentational/PageHeader";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 interface TeacherHomePageProps {
   name: string;
 }
 
 export function TeacherHomePage({ name }: TeacherHomePageProps) {
+  useDocumentTitle("My courses");
   return (
     <div className="app">
       <PageHeader />

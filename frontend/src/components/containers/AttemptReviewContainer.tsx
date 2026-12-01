@@ -6,6 +6,8 @@ import { languageOptions } from "../../data/languages";
 import { errorLabels } from "../../utils/testResults";
 import { FeedbackPanel } from "../presentational/FeedbackPanel";
 import { GradeForm } from "../presentational/GradeForm";
+import { Skeleton } from "../presentational/Skeleton";
+import { toast } from "../../store/useToastStore";
 
 interface AttemptReviewContainerProps {
   courseId: number;
@@ -53,11 +55,12 @@ export function AttemptReviewContainer({
         await approveGrade(courseId, assignmentId, submissionId, scores),
       );
       onApproved();
+      toast("Grade approved. The student can see it now.");
     });
   };
 
   if (error) return <p className="error-message">{error}</p>;
-  if (!review) return <p className="state-message">Loading the attempt...</p>;
+  if (!review) return <Skeleton label="Loading the attempt" variant="panel" />;
 
   const latest = review.attempts[0];
   const languageLabel =

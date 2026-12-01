@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from "react-router-dom";
 import { useAppStore } from "../../store/useAppStore";
+import { Skeleton } from "../presentational/Skeleton";
 
 // These only choose which page to show. The API enforces access on every request.
 export function RequireAuth() {
@@ -7,7 +8,7 @@ export function RequireAuth() {
   const isAuthChecked = useAppStore((state) => state.isAuthChecked);
 
   if (!isAuthChecked) {
-    return <p className="state-message">Loading...</p>;
+    return <Skeleton label="Loading" variant="panel" />;
   }
 
   return student ? <Outlet /> : <Navigate to="/sign-in" replace />;
@@ -18,7 +19,7 @@ export function GuestOnly() {
   const isAuthChecked = useAppStore((state) => state.isAuthChecked);
 
   if (!isAuthChecked) {
-    return <p className="state-message">Loading...</p>;
+    return <Skeleton label="Loading" variant="panel" />;
   }
 
   return student ? <Navigate to="/" replace /> : <Outlet />;

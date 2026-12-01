@@ -5,6 +5,7 @@ import { SignOutPanel } from "../presentational/SignOutPanel";
 import type { AuthTab } from "../presentational/SignOutPanel";
 import { RegisterContainer } from "./RegisterContainer";
 import { SignInContainer } from "./SignInContainer";
+import { Skeleton } from "../presentational/Skeleton";
 
 export function SignOutContainer() {
   const navigate = useNavigate();
@@ -27,7 +28,7 @@ export function SignOutContainer() {
   };
 
   if (!isAuthChecked) {
-    return <p className="state-message">Loading...</p>;
+    return <Skeleton label="Loading" variant="panel" />;
   }
 
   // Signed in again from the forms on this page: go home.

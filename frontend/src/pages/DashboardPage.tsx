@@ -2,8 +2,10 @@ import { MyCoursesContainer } from "../components/containers/MyCoursesContainer"
 import { ProgressContainer } from "../components/containers/ProgressContainer";
 import { PageHeader } from "../components/presentational/PageHeader";
 import { useAppStore } from "../store/useAppStore";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 export function DashboardPage() {
+  useDocumentTitle("My courses");
   // Loaded by ProgressContainer below; the hero shows the same streak.
   const progress = useAppStore((state) => state.progress);
 
@@ -31,8 +33,8 @@ export function DashboardPage() {
           <span className="eyebrow">Student · Welcome back</span>
           <h1>Turn every attempt into progress.</h1>
           <p>
-            Write code in Python, Java, C++, JavaScript, HTML, or CSS, understand
-            your mistakes, and receive a clear next step.
+            Write code in Python, Java, C++, JavaScript, HTML, or CSS,
+            understand your mistakes, and receive a clear next step.
           </p>
         </div>
 

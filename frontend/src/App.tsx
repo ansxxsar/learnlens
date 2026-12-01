@@ -1,6 +1,6 @@
 import "./App.css";
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { GuestOnly, RequireAuth } from "./components/containers/AuthGuards";
 import { AboutPage } from "./pages/AboutPage";
 import { AccountPage } from "./pages/AccountPage";
@@ -12,6 +12,10 @@ import { SignInPage } from "./pages/SignInPage";
 import { SignOutPage } from "./pages/SignOutPage";
 import { useAppStore } from "./store/useAppStore";
 import { ABOUT_PATH } from "./utils/aboutNavigation";
+import { ErrorBoundary } from "./components/containers/ErrorBoundary";
+import { Toaster } from "./components/containers/Toaster";
+import { SkipLink } from "./components/presentational/SkipLink";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
 function App() {
   const loadSession = useAppStore((state) => state.loadSession);
@@ -27,22 +31,29 @@ function App() {
   }, [pathname]);
 
   return (
-    <Routes>
-      <Route element={<RequireAuth />}>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/account" element={<AccountPage />} />
-        {/* Not "/courses": the dev server sends that path to the API. */}
-        <Route path="/course/:courseId" element={<CoursePage />} />
-        <Route path="/course/:courseId/gradebook" element={<GradebookPage />} />
-      </Route>
-      <Route element={<GuestOnly />}>
-        <Route path="/sign-in" element={<SignInPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Route>
-      <Route path={ABOUT_PATH} element={<AboutPage />} />
-      <Route path="/sign-out" element={<SignOutPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <ErrorBoundary>
+      <SkipLink />
+      <Routes>
+        <Route element={<RequireAuth />}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/account" element={<AccountPage />} />
+          {/* Not "/courses": the dev server sends that path to the API. */}
+          <Route path="/course/:courseId" element={<CoursePage />} />
+          <Route
+            path="/course/:courseId/gradebook"
+            element={<GradebookPage />}
+          />
+        </Route>
+        <Route element={<GuestOnly />}>
+          <Route path="/sign-in" element={<SignInPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
+        <Route path={ABOUT_PATH} element={<AboutPage />} />
+        <Route path="/sign-out" element={<SignOutPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+      <Toaster />
+    </ErrorBoundary>
   );
 }
 

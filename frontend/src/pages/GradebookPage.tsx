@@ -1,8 +1,10 @@
 import { Link, Navigate, useParams } from "react-router-dom";
 import { GradebookContainer } from "../components/containers/GradebookContainer";
 import { PageHeader } from "../components/presentational/PageHeader";
+import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 export function GradebookPage() {
+  useDocumentTitle("Gradebook");
   const { courseId } = useParams();
   const id = Number(courseId);
 

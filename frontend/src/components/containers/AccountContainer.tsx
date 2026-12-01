@@ -8,6 +8,7 @@ import { PasswordForm } from "../presentational/PasswordForm";
 import { PhotoPicker } from "../presentational/PhotoPicker";
 import { ProfileForm } from "../presentational/ProfileForm";
 import { ProfileProgress } from "../presentational/ProfileProgress";
+import { toast } from "../../store/useToastStore";
 
 const currentGreeting = (): string => {
   const hour = new Date().getHours();
@@ -50,8 +51,18 @@ export function AccountContainer() {
           <PhotoPicker
             hasPhoto={student.photoUrl !== null}
             status={photo.status}
-            onChoose={(file) => void photo.run(() => uploadPhoto(file))}
-            onRemove={() => void photo.run(removePhoto)}
+            onChoose={(file) =>
+              void photo.run(async () => {
+                await uploadPhoto(file);
+                toast("Photo updated");
+              })
+            }
+            onRemove={() =>
+              void photo.run(async () => {
+                await removePhoto();
+                toast("Photo removed");
+              })
+            }
           />
           <ProfileProgress student={student} />
         </div>
@@ -61,7 +72,10 @@ export function AccountContainer() {
             student={student}
             status={profile.status}
             onSave={(changes) =>
-              void profile.run(() => updateProfile(changes))
+              void profile.run(async () => {
+                await updateProfile(changes);
+                toast("Profile saved");
+              })
             }
           />
 
@@ -80,8 +94,8 @@ export function AccountContainer() {
               </ul>
             ) : (
               <p className="account-card__note">
-                You aren't in a course yet. Once you are enrolled, it will appear
-                here.
+                You aren't in a course yet. Once you are enrolled, it will
+                appear here.
               </p>
             )}
           </section>
@@ -89,7 +103,10 @@ export function AccountContainer() {
           <PasswordForm
             status={password.status}
             onSave={(currentPassword, newPassword) =>
-              password.run(() => changePassword(currentPassword, newPassword))
+              password.run(async () => {
+                await changePassword(currentPassword, newPassword);
+                toast("Password changed. Other devices were signed out.");
+              })
             }
           />
         </div>

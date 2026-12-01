@@ -21,6 +21,7 @@ import { RubricCriterionForm } from "../presentational/RubricCriterionForm";
 import { RubricList } from "../presentational/RubricList";
 import { TestCaseForm } from "../presentational/TestCaseForm";
 import { TestCaseList } from "../presentational/TestCaseList";
+import { toast } from "../../store/useToastStore";
 
 interface AssignmentDetailsContainerProps {
   courseId: number;
@@ -129,6 +130,7 @@ function InstructorDetails({
           ? await createCriterion(courseId, assignmentId, input)
           : await updateCriterion(courseId, assignmentId, target.id, input),
       );
+      toast("Rubric criterion saved");
     });
     if (isSaved) setCriterionTarget(null);
   };
@@ -141,6 +143,7 @@ function InstructorDetails({
           ? await createTestCase(courseId, assignmentId, input)
           : await updateTestCase(courseId, assignmentId, target.id, input),
       );
+      toast("Test saved");
     });
     if (isSaved) setTestTarget(null);
   };
@@ -217,6 +220,7 @@ function InstructorDetails({
                   async () => {
                     await deleteCriterion(courseId, assignmentId, criterion.id);
                     details.removeCriterion(criterion.id);
+                    toast("Rubric criterion removed");
                   },
                 ),
             )
@@ -276,6 +280,7 @@ function InstructorDetails({
                 void remove(`test-${test.id}`, test.name, async () => {
                   await deleteTestCase(courseId, assignmentId, test.id);
                   details.removeTest(test.id);
+                  toast("Test removed");
                 }),
             )
           }

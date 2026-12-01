@@ -13,6 +13,8 @@ import { isPending } from "../../utils/testResults";
 import { AttemptHistory } from "../presentational/AttemptHistory";
 import { AttemptResults } from "../presentational/AttemptResults";
 import { SubmissionForm } from "../presentational/SubmissionForm";
+import { Skeleton } from "../presentational/Skeleton";
+import { toast } from "../../store/useToastStore";
 
 // How often a running attempt is checked, and when the page stops asking.
 // The attempt keeps running on the server either way.
@@ -180,6 +182,10 @@ export function SubmissionContainer({
       setPollStartedAt(Date.now());
       setPollTimedOut(false);
       onSubmitted(attempt.attemptNumber);
+      toast(
+        `Attempt ${attempt.attemptNumber} submitted. Running the tests...`,
+        "info",
+      );
     });
   };
 
@@ -189,7 +195,7 @@ export function SubmissionContainer({
   };
 
   if (isLoading) {
-    return <p className="state-message">Loading your last attempt...</p>;
+    return <Skeleton label="Loading your last attempt" variant="panel" />;
   }
 
   const isViewingOlder = shown !== null && shown.id !== latestId;

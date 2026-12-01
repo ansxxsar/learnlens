@@ -1,5 +1,6 @@
 import { useMyCourses } from "../../hooks/useMyCourses";
 import { CourseCard } from "../presentational/CourseCard";
+import { Skeleton } from "../presentational/Skeleton";
 
 interface MyCoursesContainerProps {
   title: string;
@@ -23,7 +24,7 @@ export function MyCoursesContainer({
         <h2 id="my-courses-title">{title}</h2>
       </div>
 
-      {isLoading && <p className="state-message">Loading your courses...</p>}
+      {isLoading && <Skeleton label="Loading your courses" variant="cards" />}
       {error && <p className="error-message">{error}</p>}
       {!isLoading && !error && courses.length === 0 && (
         <p className="state-message">{emptyMessage}</p>

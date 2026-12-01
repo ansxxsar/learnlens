@@ -14,6 +14,9 @@ import { CourseAssignmentItem } from "../presentational/CourseAssignmentItem";
 import { CourseCard } from "../presentational/CourseCard";
 import { AssignmentDetailsContainer } from "./AssignmentDetailsContainer";
 import { SubmissionContainer } from "./SubmissionContainer";
+import { Skeleton } from "../presentational/Skeleton";
+import { toast } from "../../store/useToastStore";
+import { useDocumentTitle } from "../../hooks/useDocumentTitle";
 
 interface CourseContainerProps {
   courseId: number;
@@ -21,6 +24,14 @@ interface CourseContainerProps {
 
 // "new" while creating, an assignment while editing it, null when closed.
 type FormTarget = "new" | CourseAssignment | null;
+
+// Confirmations for status changes (courses/services.py allows these moves).
+const statusToasts: Record<NonNullable<StatusAction["status"]>, string> = {
+  draft: "Assignment moved to drafts",
+  published: "Assignment published",
+  closed: "Assignment closed to new attempts",
+  archived: "Assignment archived",
+};
 
 export function CourseContainer({ courseId }: CourseContainerProps) {
   const {
@@ -43,9 +54,10 @@ export function CourseContainer({ courseId }: CourseContainerProps) {
   const [submittingId, setSubmittingId] = useState<number | null>(null);
   // The assignment whose rubric and tests panel is open.
   const [detailsId, setDetailsId] = useState<number | null>(null);
+  useDocumentTitle(course ? `${course.code} ${course.title}` : "Course");
 
   if (isLoading) {
-    return <p className="state-message">Loading the course...</p>;
+    return <Skeleton label="Loading the course" variant="list" count={4} />;
   }
   if (error || !course) {
     return <p className="error-message">{error}</p>;
@@ -62,10 +74,18 @@ export function CourseContainer({ courseId }: CourseContainerProps) {
   const handleSave = async (input: AssignmentInput, publish: boolean) => {
     const target = formTarget;
     const isSaved = await runForm(async () => {
+      const isNew = target === "new" || target === null;
       saveAssignment(
-        target === "new" || target === null
+        isNew
           ? await createAssignment(courseId, input, publish)
           : await updateAssignment(courseId, target.id, input),
+      );
+      toast(
+        !isNew
+          ? "Assignment updated"
+          : publish
+            ? "Assignment published"
+            : "Draft saved",
       );
     });
     if (isSaved) setFormTarget(null);
@@ -87,12 +107,14 @@ export function CourseContainer({ courseId }: CourseContainerProps) {
       if (action.status === null) {
         await deleteAssignment(courseId, assignment.id);
         removeAssignment(assignment.id);
+        toast(`Deleted "${assignment.title}"`);
       } else {
         saveAssignment(
           await updateAssignment(courseId, assignment.id, {
             status: action.status,
           }),
         );
+        toast(statusToasts[action.status]);
       }
     });
     setBusyId(null);
