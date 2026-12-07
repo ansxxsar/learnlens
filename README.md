@@ -52,6 +52,28 @@ The MVP will not include a native mobile application, languages beyond Python, J
 - Code execution: isolated Docker workers with strict resource and network limits
 - AI feedback: provider-independent LLM service grounded in rubrics and test evidence
 
+## Deployment (Render)
+
+LearnLens deploys as one Render web service: Django serves the API, the admin site and the built
+frontend. [render.yaml](render.yaml) describes it as a Blueprint; to set it up by hand instead, use:
+
+| Setting | Value |
+|---|---|
+| Runtime | Python 3 |
+| Build command | `pip install -r backend/requirements.txt && npm run build` |
+| Start command | `npm start` |
+| Health check path | `/health` |
+
+- `npm run build` builds the frontend and collects static files. `npm start` applies migrations and
+  starts gunicorn on `$PORT`.
+- Set the environment variables listed in [backend/.env.example](backend/.env.example): at least
+  `DJANGO_SECRET_KEY` and `DATABASE_URL` (a Render PostgreSQL internal URL). Leave `DJANGO_DEBUG` unset.
+- `GET /health` answers `{"status": "ok"}` without sign-in and reveals no infrastructure details.
+- The code execution worker needs Docker, which Render web services do not provide, so submitted
+  attempts stay `queued` until a worker runs somewhere with Docker (see [backend/README.md](backend/README.md)).
+- Uploaded profile photos are stored on the service's disk, which Render resets on every deploy unless a
+  persistent disk is mounted at `DJANGO_MEDIA_ROOT`.
+
 ## Project status
 
 Lab 1 defines the product vision, MVP scope, requirements, development approach, and repository standards. Implementation begins after requirements review.

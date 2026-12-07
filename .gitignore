@@ -2,6 +2,8 @@
 .env
 .venv/
 backend/media/
+backend/staticfiles/
+frontend/dist/
 node_modules/
 __pycache__/
 render/

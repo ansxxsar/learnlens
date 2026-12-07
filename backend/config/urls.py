@@ -15,15 +15,26 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 
+from config.views import health, spa_index
 from courses.views import MyCoursesView
 from submissions.views import MyProgressView
 
 urlpatterns = [
+    path('health', health, name='health'),
     path('admin/', admin.site.urls),
     path('auth/', include('accounts.urls')),
     path('courses', MyCoursesView.as_view(), name='my-courses'),
     path('courses/', include('courses.urls')),
     path('progress', MyProgressView.as_view(), name='my-progress'),
+    # Every other path is a frontend page. The API prefixes are excluded so an unknown
+    # API URL still answers 404 (and /admin still redirects to /admin/) instead of
+    # returning the page. Keep this last, and keep it in sync with the API routes
+    # above and the proxy list in frontend/vite.config.ts.
+    re_path(
+        r'^(?!(?:admin|auth|courses|progress|health|static)(?:/|$)).*$',
+        spa_index,
+        name='spa-index',
+    ),
 ]
