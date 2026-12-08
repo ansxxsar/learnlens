@@ -1,16 +1,18 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from courses.models import Assignment, Course, Enrollment
+from courses.models import TestCase as TestCaseModel
 
-from .models import Submission, SubmissionFile
+from .models import Submission, SubmissionFile, TestResult
 from .selectors import _streak
+from .xp import AttemptFacts, compute_xp, level_for
 
 ALMATY = ZoneInfo('Asia/Almaty')
 
@@ -271,3 +273,60 @@ class StreakTests(TestCase):
         self.assertEqual(_streak({day(0), day(1), day(2)}, today), 3)
         self.assertEqual(_streak({day(1), day(2)}, today), 2)  # alive until tonight
         self.assertEqual(_streak({day(2), day(3)}, today), 0)  # a missed day ends it
+
+
+class XpRuleTests(SimpleTestCase):
+    DAY = date(2026, 12, 1)
+
+    def facts(self, number, passed, tests=4, assignment=1, day=None):
+        return AttemptFacts(assignment, number, day or self.DAY, passed, tests)
+
+    def test_no_attempts_is_level_one(self):
+        xp = compute_xp([])
+        self.assertEqual((xp.total, xp.level, xp.level_start, xp.next_level_at), (0, 1, 0, 50))
+
+    def test_improvement_and_mastery_are_paid_once(self):
+        xp = compute_xp([self.facts(1, 1), self.facts(2, 3), self.facts(3, 4), self.facts(4, 4, day=date(2026, 12, 2))])
+
+        self.assertEqual(xp.practice, 40)
+        # 1 + 2 + 1 newly passed tests; passing again pays nothing.
+        self.assertEqual(xp.improvement, 4 * 5)
+        self.assertEqual(xp.mastery, 25)
+        self.assertEqual((xp.total, xp.level, xp.next_level_at), (85, 2, 200))
+
+    def test_practice_is_capped_per_assignment_per_day(self):
+        xp = compute_xp([self.facts(n, 0) for n in range(1, 11)])
+
+        self.assertEqual(xp.practice, 30)
+
+    def test_attempt_order_matters_not_the_input_order(self):
+        attempts = [self.facts(2, 4), self.facts(1, 2)]
+        self.assertEqual(compute_xp(attempts), compute_xp(list(reversed(attempts))))
+
+    def test_assignment_without_tests_gives_no_mastery(self):
+        self.assertEqual(compute_xp([self.facts(1, 0, tests=0)]).mastery, 0)
+
+    def test_levels(self):
+        self.assertEqual([level_for(xp) for xp in (0, 49, 50, 199, 200, 450)], [1, 1, 2, 2, 3, 4])
+
+
+class ProgressXpTests(SubmissionTestCase):
+    def test_progress_reports_xp_from_test_results(self):
+        test = TestCaseModel.objects.create(
+            assignment=self.assignment, name='t', visibility=TestCaseModel.Visibility.HIDDEN, expected_output='1'
+        )
+        self.submit(self.student)
+        submission = Submission.objects.get()
+        TestResult.objects.create(submission=submission, test_case=test, passed=True)
+
+        self.client.force_login(self.student)
+        xp = self.client.get('/progress').json()['xp']
+
+        self.assertEqual((xp['practice'], xp['improvement'], xp['mastery'], xp['total']), (10, 5, 25, 40))
+        self.assertEqual(xp['level'], 1)
+
+    def test_classmates_do_not_share_xp(self):
+        self.submit(self.classmate)
+
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get('/progress').json()['xp']['total'], 0)

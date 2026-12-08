@@ -231,6 +231,26 @@ export interface ApiDailyProgress {
   }[];
   completed_tasks: number;
   total_tasks: number;
+  xp: {
+    total: number;
+    level: number;
+    level_start: number;
+    next_level_at: number;
+    practice: number;
+    improvement: number;
+    mastery: number;
+  };
+}
+
+// Practice XP and level, worked out from attempts. Never part of a grade.
+export interface PracticeXp {
+  total: number;
+  level: number;
+  levelStart: number;
+  nextLevelAt: number;
+  practice: number;
+  improvement: number;
+  mastery: number;
 }
 
 export interface ProgressTask {
@@ -251,6 +271,7 @@ export interface DailyProgress {
   tasks: ProgressTask[];
   completedTasks: number;
   totalTasks: number;
+  xp: PracticeXp;
 }
 
 // Rubric criteria and test cases of one assignment.

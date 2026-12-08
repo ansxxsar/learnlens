@@ -416,6 +416,15 @@ export const fetchProgress = async (): Promise<DailyProgress> => {
     })),
     completedTasks: progress.completed_tasks,
     totalTasks: progress.total_tasks,
+    xp: {
+      total: progress.xp.total,
+      level: progress.xp.level,
+      levelStart: progress.xp.level_start,
+      nextLevelAt: progress.xp.next_level_at,
+      practice: progress.xp.practice,
+      improvement: progress.xp.improvement,
+      mastery: progress.xp.mastery,
+    },
   };
 };
 

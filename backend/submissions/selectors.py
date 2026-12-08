@@ -7,13 +7,14 @@ counts whether a student submitted, never whether the work was correct.
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from courses.models import Assignment, Enrollment
 
 from .models import Submission
+from .xp import AttemptFacts, XpSummary, compute_xp
 
 WEEK_DAYS = 7
 
@@ -40,6 +41,7 @@ class DailyProgress:
     practiced_today: bool
     week: list[tuple[date, int]]
     tasks: list[ProgressTask]
+    xp: XpSummary
 
 
 def _streak(active_days, today):
@@ -51,6 +53,21 @@ def _streak(active_days, today):
         streak += 1
         day -= timedelta(days=1)
     return streak
+
+
+def get_practice_xp(student):
+    """Practice XP from the student's attempts (see submissions/xp.py). Uses only
+    test counts, never grades, and hidden tests only as a number."""
+    rows = (
+        Submission.objects.filter(student=student)
+        .annotate(
+            day=TruncDate('submitted_at', tzinfo=timezone.get_current_timezone()),
+            passed=Count('test_results', filter=Q(test_results__passed=True)),
+            tests=Count('test_results'),
+        )
+        .values_list('assignment_id', 'attempt_number', 'day', 'passed', 'tests')
+    )
+    return compute_xp(AttemptFacts(*row) for row in rows)
 
 
 def get_daily_progress(student):
@@ -92,4 +109,5 @@ def get_daily_progress(student):
         practiced_today=today in per_day,
         week=week,
         tasks=tasks,
+        xp=get_practice_xp(student),
     )
