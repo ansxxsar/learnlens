@@ -10,7 +10,8 @@ export function ProfileProgress({ student }: ProfileProgressProps) {
     { label: "Create your account", done: true },
     { label: "Add a photo", done: student.photoUrl !== null },
     { label: "Pick a favorite language", done: student.preferredLanguage !== null },
-    { label: "Join a course", done: student.courses.length > 0 },
+    // Students cannot join on their own: a teacher or admin enrolls them.
+    { label: "Get enrolled by your teacher", done: student.courses.length > 0 },
   ];
   const doneCount = items.filter((item) => item.done).length;
   const percent = Math.round((doneCount / items.length) * 100);

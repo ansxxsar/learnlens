@@ -59,7 +59,17 @@ export function AttemptReviewContainer({
     });
   };
 
-  if (error) return <p className="error-message">{error}</p>;
+  if (error) {
+    // Keep a way out: without it a failed load leaves the panel stuck open.
+    return (
+      <section className="account-card review-panel" aria-label="Attempt review">
+        <p className="error-message">{error}</p>
+        <button className="secondary-button" type="button" onClick={onClose}>
+          Close
+        </button>
+      </section>
+    );
+  }
   if (!review) return <Skeleton label="Loading the attempt" variant="panel" />;
 
   const latest = review.attempts[0];
@@ -87,6 +97,7 @@ export function AttemptReviewContainer({
             value={submissionId}
             onChange={(event) => {
               reset();
+              setError(null);
               setReview(null);
               setSubmissionId(Number(event.target.value));
             }}

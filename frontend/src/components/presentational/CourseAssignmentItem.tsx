@@ -66,7 +66,8 @@ export function CourseAssignmentItem({
         <h3>{assignment.title}</h3>
         {!canManage && attemptCount > 0 && (
           <span className="status course-assignment__status--published course-assignment__done">
-            Done · {attemptsLabel(attemptCount)}
+            {/* Only the count is known here, not whether tests pass. */}
+            Submitted · {attemptsLabel(attemptCount)}
           </span>
         )}
         {showStatus && (
