@@ -4,12 +4,14 @@ from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
 from courses.models import Assignment, Course, Enrollment
+from courses.models import TestCase as TestCaseModel  # django.test.TestCase is already TestCase here
 
-from .models import Submission, SubmissionFile
+from .models import Submission, SubmissionFile, TestResult
 from .selectors import _streak
 
 ALMATY = ZoneInfo('Asia/Almaty')
@@ -271,3 +273,128 @@ class StreakTests(TestCase):
         self.assertEqual(_streak({day(0), day(1), day(2)}, today), 3)
         self.assertEqual(_streak({day(1), day(2)}, today), 2)  # alive until tonight
         self.assertEqual(_streak({day(2), day(3)}, today), 0)  # a missed day ends it
+
+
+class AttemptAccessBoundaryTests(SubmissionTestCase):
+    """Who may list attempts, and which assignments accept them."""
+
+    ATTEMPT_FIELDS = {
+        'id', 'attempt_number', 'status', 'submitted_at', 'language', 'code', 'passed_count', 'test_count',
+        'results', 'feedback', 'grade',
+    }
+
+    def list_as(self, user, assignment=None):
+        self.client.force_login(user)
+        return self.client.get(self.url(assignment))
+
+    def test_anonymous_user_cannot_list_attempts(self):
+        response = self.client.get(self.url())
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_student_cannot_list_attempts_of_unenrolled_course(self):
+        self.submit(self.student, code='print("mine")')
+
+        response = self.list_as(self.outsider)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn('mine', response.content.decode())
+
+    def test_archived_assignment_is_not_found_for_listing_or_submitting(self):
+        archived = self.make('Archived', status=Assignment.Status.ARCHIVED)
+
+        listed = self.list_as(self.student, archived)
+        submitted = self.submit(self.student, archived)
+
+        self.assertEqual((listed.status_code, submitted.status_code), (404, 404))
+        self.assertFalse(Submission.objects.exists())
+
+    def test_student_still_sees_own_attempts_after_assignment_is_closed(self):
+        self.submit(self.student, code='print(1)')
+        Assignment.objects.filter(id=self.assignment.id).update(status=Assignment.Status.CLOSED)
+
+        response = self.list_as(self.student)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([attempt['code'] for attempt in response.json()], ['print(1)'])
+
+    def test_student_without_attempts_gets_an_empty_list(self):
+        self.submit(self.classmate)
+
+        response = self.list_as(self.student)
+
+        self.assertEqual((response.status_code, response.json()), (200, []))
+
+    def test_attempt_response_has_only_expected_fields(self):
+        self.submit(self.student)
+
+        [attempt] = self.list_as(self.student).json()
+
+        self.assertEqual(set(attempt), self.ATTEMPT_FIELDS)
+        self.assertIsNone(attempt['grade'])
+
+    def test_course_assignment_list_never_shows_classmates_attempt_count(self):
+        self.submit(self.classmate)
+        self.submit(self.classmate)
+        self.client.force_login(self.student)
+
+        [assignment] = self.client.get(f'/courses/{self.course.id}/assignments').json()
+
+        self.assertEqual(assignment['attempt_count'], 0)
+
+
+class SubmissionConstraintTests(SubmissionTestCase):
+    """Database rules that protect attempt history."""
+
+    def attempt(self, number=1, student=None):
+        return Submission.objects.create(
+            assignment=self.assignment, student=student or self.student, attempt_number=number
+        )
+
+    def test_attempt_number_must_be_at_least_one(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.attempt(number=0)
+
+        self.assertFalse(Submission.objects.exists())
+
+    def test_student_cannot_have_two_attempts_with_the_same_number(self):
+        self.attempt(number=1)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.attempt(number=1)
+
+        self.assertEqual(Submission.objects.count(), 1)
+
+    def test_two_students_may_each_have_attempt_one(self):
+        self.attempt(number=1)
+        self.attempt(number=1, student=self.classmate)
+
+        self.assertEqual(Submission.objects.filter(attempt_number=1).count(), 2)
+
+    def test_attempt_cannot_have_two_files_with_the_same_path(self):
+        submission = self.attempt()
+        SubmissionFile.objects.create(submission=submission, path='main.py', content='print(1)')
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            SubmissionFile.objects.create(submission=submission, path='main.py', content='print(2)')
+
+        self.assertEqual(submission.files.count(), 1)
+
+    def test_attempt_has_at_most_one_result_per_test(self):
+        submission = self.attempt()
+        test_case = TestCaseModel.objects.create(assignment=self.assignment, name='Example')
+        TestResult.objects.create(submission=submission, test_case=test_case, passed=True)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            TestResult.objects.create(submission=submission, test_case=test_case, passed=False)
+
+        self.assertEqual(submission.test_results.count(), 1)
+
+    def test_result_runtime_cannot_be_negative(self):
+        submission = self.attempt()
+        test_case = TestCaseModel.objects.create(assignment=self.assignment, name='Example')
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            TestResult.objects.create(submission=submission, test_case=test_case, passed=True, runtime_ms=-1)
+
+        self.assertFalse(TestResult.objects.exists())
