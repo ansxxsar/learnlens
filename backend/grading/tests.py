@@ -265,3 +265,57 @@ class ApproveGradeTests(GradingTestCase):
         response = self.approve(submission, [{'criterion': self.readable.id, 'points': 2}], user=self.student)
 
         self.assertEqual(response.status_code, 403)
+
+
+class CourseAnalyticsTests(GradingTestCase):
+    def analytics(self, user=None):
+        return self.as_user(user or self.teacher).get(f'/courses/{self.course.id}/analytics')
+
+    def test_counts_completion_solutions_attempts_and_mistakes(self):
+        # Student: fails twice, then solves. Classmate: one attempt that fails the hidden test.
+        self.graded_attempt(passed=(False, False))
+        self.graded_attempt(passed=(True, False))
+        self.graded_attempt(passed=(True, True))
+        self.graded_attempt(passed=(True, False), student=self.classmate)
+
+        body = self.analytics().json()
+
+        self.assertEqual(body['student_count'], 2)
+        stat = body['assignments'][0]
+        self.assertEqual((stat['submitted_students'], stat['solved_students']), (2, 1))
+        self.assertEqual((stat['completion_rate'], stat['solved_rate'], stat['average_attempts']), (1.0, 0.5, 2.0))
+        # Only latest attempts count: the student's fixed mistakes are gone.
+        self.assertEqual(stat['error_types'], {'wrong_answer': 1})
+        correct = next(c for c in stat['criteria'] if c['criterion_id'] == self.correct.id)
+        self.assertEqual((correct['failing_students'], correct['checked_students'], correct['failure_rate']), (1, 2, 0.5))
+        # Criteria without tests are not reported as failing.
+        self.assertNotIn(self.readable.id, [c['criterion_id'] for c in stat['criteria']])
+        self.assertEqual([c['title'] for c in body['top_failed_criteria']], ['Correct output'])
+
+    def test_returns_no_names_emails_or_outputs(self):
+        self.graded_attempt(passed=(False, False))
+
+        text = self.analytics().content.decode()
+
+        for secret in ('Student', '@sdu.edu.kz', 'SECRET', 'print(5)'):
+            self.assertNotIn(secret, text)
+
+    def test_unfinished_attempts_count_as_submitted_only(self):
+        self.graded_attempt(status=Status.QUEUED)
+
+        stat = self.analytics().json()['assignments'][0]
+
+        self.assertEqual((stat['submitted_students'], stat['solved_students'], stat['error_types']), (1, 0, {}))
+
+    def test_only_instructors_of_the_course_can_open_it(self):
+        self.assertEqual(self.analytics(self.student).status_code, 403)
+        self.assertEqual(self.analytics(self.outsider).status_code, 403)
+
+    def test_section_teacher_counts_only_their_section(self):
+        section = CourseSection.objects.create(course=self.course, code='01')
+        Enrollment.objects.filter(user__in=[self.teacher, self.student]).update(section=section)
+        self.graded_attempt(passed=(False, False), student=self.classmate)
+
+        body = self.analytics().json()
+
+        self.assertEqual((body['student_count'], body['assignments'][0]['submitted_students']), (1, 0))

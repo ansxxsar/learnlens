@@ -1,4 +1,8 @@
 import type {
+  ApiCourseAnalytics,
+  ApiCriterionStat,
+  CourseAnalytics,
+  CriterionStat,
   ApiAttemptReview,
   ApiAttemptSummary,
   ApiGradebook,
@@ -592,6 +596,36 @@ const toAttemptSummary = (attempt: ApiAttemptSummary): AttemptSummary => ({
   passedCount: attempt.passed_count,
   testCount: attempt.test_count,
 });
+
+const toCriterionStat = (stat: ApiCriterionStat): CriterionStat => ({
+  criterionId: stat.criterion_id,
+  title: stat.title,
+  assignmentTitle: stat.assignment_title,
+  failingStudents: stat.failing_students,
+  checkedStudents: stat.checked_students,
+  failureRate: stat.failure_rate,
+});
+
+export const fetchCourseAnalytics = async (
+  courseId: number,
+): Promise<CourseAnalytics> => {
+  const response = await sendRequest(`/courses/${courseId}/analytics`);
+  const body = (await response.json()) as ApiCourseAnalytics;
+  return {
+    studentCount: body.student_count,
+    errorTypes: body.error_types,
+    topFailedCriteria: body.top_failed_criteria.map(toCriterionStat),
+    assignments: body.assignments.map((assignment) => ({
+      id: assignment.id,
+      title: assignment.title,
+      submittedStudents: assignment.submitted_students,
+      solvedStudents: assignment.solved_students,
+      completionRate: assignment.completion_rate,
+      solvedRate: assignment.solved_rate,
+      averageAttempts: assignment.average_attempts,
+    })),
+  };
+};
 
 export const fetchGradebook = async (courseId: number): Promise<Gradebook> => {
   const response = await sendRequest(`/courses/${courseId}/gradebook`);

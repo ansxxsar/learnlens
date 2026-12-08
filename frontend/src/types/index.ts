@@ -479,3 +479,60 @@ export interface ApiAttemptReview extends ApiAttemptSummary {
   }[];
   attempts: ApiAttemptSummary[];
 }
+
+// GET /courses/{id}/analytics: aggregates of the teacher's own students only.
+// No names and no ranking (FR-22).
+export interface ApiCriterionStat {
+  criterion_id: number;
+  title: string;
+  assignment_id: number;
+  assignment_title: string;
+  failing_students: number;
+  checked_students: number;
+  failure_rate: number;
+}
+
+export interface ApiCourseAnalytics {
+  student_count: number;
+  error_types: Partial<Record<TestErrorType, number>>;
+  top_failed_criteria: ApiCriterionStat[];
+  assignments: {
+    id: number;
+    title: string;
+    status: CourseAssignmentStatus;
+    due_at: string;
+    submitted_students: number;
+    solved_students: number;
+    completion_rate: number;
+    solved_rate: number;
+    average_attempts: number;
+    error_types: Partial<Record<TestErrorType, number>>;
+    criteria: ApiCriterionStat[];
+  }[];
+}
+
+export interface CriterionStat {
+  criterionId: number;
+  title: string;
+  assignmentTitle: string;
+  failingStudents: number;
+  checkedStudents: number;
+  failureRate: number;
+}
+
+export interface AssignmentStat {
+  id: number;
+  title: string;
+  submittedStudents: number;
+  solvedStudents: number;
+  completionRate: number;
+  solvedRate: number;
+  averageAttempts: number;
+}
+
+export interface CourseAnalytics {
+  studentCount: number;
+  errorTypes: Partial<Record<TestErrorType, number>>;
+  topFailedCriteria: CriterionStat[];
+  assignments: AssignmentStat[];
+}
