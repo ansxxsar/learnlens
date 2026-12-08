@@ -1,0 +1,87 @@
+# Complete local LearnLens stack: PostgreSQL, Redis, the API (with the built
+# frontend) and the code execution worker.
+#
+#   Copy-Item .env.example .env     # then set the values in .env
+#   docker compose up --build       # app at http://localhost:8000
+#
+# The runner images must exist on the host first (see README, "Local stack").
+#
+# Security: only the worker gets the Docker socket, because it starts the runner
+# containers. That gives it control of the host's Docker daemon, which is
+# acceptable for local development and demonstrations only; production needs a
+# separate, hardened worker host (development.md). The web container that faces
+# users never gets the socket, so the API cannot start containers.
+
+x-app-env: &app-env
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+  # Local only: plain-HTTP cookies on http://localhost. Never use this setting in production.
+  DJANGO_DEBUG: "True"
+  DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+  POSTGRES_DB: learnlens
+  POSTGRES_USER: learnlens
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  POSTGRES_HOST: db
+  POSTGRES_PORT: "5432"
+  CELERY_BROKER_URL: redis://redis:6379/0
+  DJANGO_MEDIA_ROOT: /app/media
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: learnlens
+      POSTGRES_USER: learnlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learnlens -d learnlens"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  web:
+    build: .
+    image: learnlens-app:local
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      retries: 30
+
+  worker:
+    image: learnlens-app:local
+    environment:
+      <<: *app-env
+      # Optional AI feedback (feedback/ai.py). Only the worker gets the key; the
+      # runner never passes the worker's variables into student containers.
+      AI_FEEDBACK_ENABLED: ${AI_FEEDBACK_ENABLED:-False}
+      AI_FEEDBACK_MODEL: ${AI_FEEDBACK_MODEL:-claude-opus-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    # Root inside this container only to use the mounted Docker socket.
+    user: root
+    command: celery -A config worker -l info --concurrency 2
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  media:
