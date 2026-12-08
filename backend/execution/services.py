@@ -25,11 +25,27 @@ def _claim(submission_id):
     return bool(Submission.objects.filter(id=submission_id, status=Status.QUEUED).update(status=Status.RUNNING))
 
 
+def _mark_failed(submission_id):
+    Submission.objects.filter(id=submission_id, status=Status.RUNNING).update(status=Status.FAILED)
+
+
 def execute_submission(submission_id):
     if not _claim(submission_id):
         logger.info('submission %s is not queued; skipped', submission_id)
         return
 
+    try:
+        _run_claimed(submission_id)
+    except Exception:
+        # Without this, an unexpected error would leave the attempt "running"
+        # forever: a redelivered job skips it, because only queued attempts are
+        # claimed. Failed attempts can be retried with requeue_submissions --failed.
+        # Logged without the student's code.
+        logger.exception('unexpected error while running submission %s', submission_id)
+        _mark_failed(submission_id)
+
+
+def _run_claimed(submission_id):
     submission = Submission.objects.select_related('assignment').get(id=submission_id)
     entry = submission.files.filter(is_entry_point=True).first()
     language = LANGUAGE_BY_FILE.get(entry.path) if entry else None
