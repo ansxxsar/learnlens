@@ -40,14 +40,14 @@ describe("CourseAssignmentItem for a student", () => {
   it("shows how many attempts the student made and offers to submit again", () => {
     renderItem({ assignment: makeAssignment({ attemptCount: 2 }) });
 
-    expect(screen.getByText("Done · 2 attempts")).toBeInTheDocument();
+    expect(screen.getByText("Submitted · 2 attempts")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Submit again" })).toBeInTheDocument();
   });
 
   it("uses the singular for one attempt", () => {
     renderItem({ assignment: makeAssignment({ attemptCount: 1 }) });
 
-    expect(screen.getByText("Done · 1 attempt")).toBeInTheDocument();
+    expect(screen.getByText("Submitted · 1 attempt")).toBeInTheDocument();
   });
 
   it("marks closed work and offers no submit button", () => {

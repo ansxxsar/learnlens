@@ -107,6 +107,16 @@ export const makeProgress = (
     ].map((date) => ({ date, submissions: 0 })),
     completedTasks: tasks.filter((task) => task.isDone).length,
     totalTasks: tasks.length,
+    // Practice XP of a student who has not practised yet (level 1).
+    xp: {
+      total: 0,
+      level: 1,
+      levelStart: 0,
+      nextLevelAt: 50,
+      practice: 0,
+      improvement: 0,
+      mastery: 0,
+    },
     ...overrides,
     tasks,
   };
