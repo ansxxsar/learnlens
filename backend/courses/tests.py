@@ -646,3 +646,45 @@ class RubricAndTestsApiTests(TestCase):
         response = self.as_user(self.other_teacher).patch(url, {'name': 'X'}, content_type='application/json')
 
         self.assertEqual(response.status_code, 404)
+
+
+class SeedDemoCommandTests(TestCase):
+    PASSWORD = 'demo-Pass-2026!'
+
+    def seed(self, **options):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command('seed_demo', stdout=StringIO(), **options)
+
+    def test_creates_a_ready_to_use_course(self):
+        self.seed(password=self.PASSWORD)
+
+        course = Course.objects.get(code='DEMO101')
+        self.assertEqual(course.enrollments.filter(role=Enrollment.Role.STUDENT).count(), 2)
+        self.assertEqual(course.enrollments.filter(role=Enrollment.Role.INSTRUCTOR).count(), 1)
+        published = course.assignments.get(status=Assignment.Status.PUBLISHED)
+        self.assertEqual(published.rubric_criteria.count(), 2)
+        self.assertEqual(published.test_cases.filter(visibility=TestCaseModel.Visibility.HIDDEN).count(), 2)
+        self.assertTrue(course.assignments.filter(status=Assignment.Status.DRAFT).exists())
+        teacher = get_user_model().objects.get(email='demo.teacher@sdu.edu.kz')
+        self.assertTrue(teacher.check_password(self.PASSWORD))
+
+    def test_running_twice_adds_nothing(self):
+        self.seed(password=self.PASSWORD)
+        self.seed(password=self.PASSWORD)
+
+        self.assertEqual(Course.objects.filter(code='DEMO101').count(), 1)
+        self.assertEqual(Assignment.objects.count(), 2)
+        self.assertEqual(TestCaseModel.objects.count(), 4)
+        self.assertEqual(Enrollment.objects.count(), 3)
+
+    def test_requires_a_strong_password(self):
+        from django.core.management.base import CommandError
+
+        with self.assertRaises(CommandError):
+            self.seed()
+        with self.assertRaises(CommandError):
+            self.seed(password='123')
+        self.assertFalse(Course.objects.exists())
