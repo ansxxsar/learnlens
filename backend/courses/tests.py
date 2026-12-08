@@ -6,7 +6,7 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.response import Response
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIRequestFactory, APITestCase, force_authenticate
 from rest_framework.views import APIView
 
 from accounts.authentication import SessionAuth
@@ -50,6 +50,12 @@ class CourseSetupConstraintTests(TestCase):
         with self.assertRaises(ValidationError):
             Enrollment.objects.create(user=self.user, course=self.course, section=other_section)
         self.assertFalse(Enrollment.objects.exists())
+
+    def test_course_codes_must_be_unique(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Course.objects.create(code='CS101', title='Another course', term='Spring 2027')
+
+        self.assertEqual(Course.objects.filter(code='CS101').count(), 1)
 
     def test_enrollment_can_use_section_from_same_course(self):
         section = CourseSection.objects.create(course=self.course, code='A')
@@ -646,3 +652,176 @@ class RubricAndTestsApiTests(TestCase):
         response = self.as_user(self.other_teacher).patch(url, {'name': 'X'}, content_type='application/json')
 
         self.assertEqual(response.status_code, 404)
+
+
+class StudentAccessBoundaryApiTests(APITestCase):
+    """What a student can and cannot reach: other courses, other sections,
+    unpublished work, and fields that are not part of the documented response."""
+
+    COURSE_FIELDS = {
+        'id', 'code', 'title', 'term', 'role', 'section_code', 'instructor_names', 'student_count',
+    }
+    ASSIGNMENT_FIELDS = {
+        'id', 'title', 'instructions', 'status', 'feedback_depth', 'due_at', 'published_at', 'created_at',
+        'attempt_count',
+    }
+    RUBRIC_FIELDS = {'id', 'title', 'description', 'max_points', 'position'}
+
+    def setUp(self):
+        self.course = Course.objects.create(code='CSS105', title='Introduction to Programming', term='Fall 2026')
+        self.other_course = Course.objects.create(code='CSS201', title='Data Structures', term='Fall 2026')
+        self.section_a = CourseSection.objects.create(course=self.course, code='01-N')
+        self.section_b = CourseSection.objects.create(course=self.course, code='02-N')
+
+        self.teacher_a = self.enroll('Teacher A', Enrollment.Role.INSTRUCTOR, section=self.section_a)
+        self.teacher_b = self.enroll('Teacher B', Enrollment.Role.INSTRUCTOR, section=self.section_b)
+        self.student_a = self.enroll('Student A', Enrollment.Role.STUDENT, section=self.section_a)
+        self.student_b = self.enroll('Student B', Enrollment.Role.STUDENT, section=self.section_b)
+        self.outsider = self.enroll('Outsider', Enrollment.Role.STUDENT, course=self.other_course)
+
+        self.published = self.make('Visible task', Assignment.Status.PUBLISHED)
+
+    def enroll(self, name, role, course=None, section=None):
+        count = get_user_model().objects.count()
+        user = get_user_model().objects.create_user(
+            email=f'user{count}@sdu.edu.kz', full_name=name, password='test-pass-123'
+        )
+        Enrollment.objects.create(user=user, course=course or self.course, section=section, role=role)
+        return user
+
+    def make(self, title, status, course=None):
+        return Assignment.objects.create(
+            course=course or self.course,
+            title=title,
+            instructions='Do it.',
+            status=status,
+            due_at=timezone.now() + timedelta(days=7),
+        )
+
+    def assignment_url(self, assignment, kind=''):
+        url = f'/courses/{assignment.course_id}/assignments/{assignment.id}'
+        return f'{url}/{kind}' if kind else url
+
+    def get_as(self, user, url):
+        self.client.force_login(user)
+        return self.client.get(url)
+
+    # Unauthenticated
+
+    def test_anonymous_user_cannot_open_course_assignments_rubric_tests_or_progress(self):
+        urls = [
+            f'/courses/{self.course.id}',
+            f'/courses/{self.course.id}/assignments',
+            self.assignment_url(self.published, 'rubric'),
+            self.assignment_url(self.published, 'tests'),
+            '/progress',
+        ]
+
+        for url in urls:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+
+                self.assertEqual(response.status_code, 401)
+                self.assertNotIn('Visible task', response.content.decode())
+
+    # Courses the student is not enrolled in, and course ids that do not exist
+
+    def test_student_cannot_see_assignments_of_unenrolled_course(self):
+        response = self.get_as(self.outsider, f'/courses/{self.course.id}/assignments')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertNotIn('Visible task', response.content.decode())
+
+    def test_student_cannot_read_rubric_or_tests_of_unenrolled_course(self):
+        RubricCriterion.objects.create(assignment=self.published, title='Correct output', max_points=5)
+
+        for kind in ('rubric', 'tests'):
+            with self.subTest(kind=kind):
+                response = self.get_as(self.outsider, self.assignment_url(self.published, kind))
+
+                self.assertEqual(response.status_code, 403)
+                self.assertNotIn('Correct output', response.content.decode())
+
+    def test_unknown_course_id_answers_like_a_course_the_student_is_not_enrolled_in(self):
+        missing_id = Course.objects.order_by('-id').first().id + 1000
+
+        for suffix in ('', '/assignments'):
+            with self.subTest(suffix=suffix):
+                unknown = self.get_as(self.student_a, f'/courses/{missing_id}{suffix}')
+                foreign = self.get_as(self.student_a, f'/courses/{self.other_course.id}{suffix}')
+
+                # Same status and body, so nobody can tell which course ids exist.
+                self.assertEqual(unknown.status_code, 403)
+                self.assertEqual((unknown.status_code, unknown.json()), (foreign.status_code, foreign.json()))
+
+    # Unpublished and withdrawn work
+
+    def test_student_cannot_open_rubric_or_tests_of_archived_assignment(self):
+        archived = self.make('Archived task', Assignment.Status.ARCHIVED)
+
+        for kind in ('rubric', 'tests'):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.get_as(self.student_a, self.assignment_url(archived, kind)).status_code, 404)
+
+    def test_instructor_can_still_open_rubric_of_archived_assignment(self):
+        archived = self.make('Archived task', Assignment.Status.ARCHIVED)
+
+        response = self.get_as(self.teacher_a, self.assignment_url(archived, 'rubric'))
+
+        self.assertEqual(response.status_code, 200)
+
+    # Other sections of the same course
+
+    def test_student_course_detail_shows_only_their_own_section_and_teacher(self):
+        response = self.get_as(self.student_b, f'/courses/{self.course.id}')
+
+        body = response.json()
+        self.assertEqual(body['section_code'], '02-N')
+        self.assertEqual(body['instructor_names'], ['Teacher B'])
+        self.assertNotIn('01-N', response.content.decode())
+        self.assertNotIn('Teacher A', response.content.decode())
+
+    def test_section_teacher_counts_only_their_own_students_on_course_detail(self):
+        response = self.get_as(self.teacher_a, f'/courses/{self.course.id}')
+
+        self.assertEqual(response.json()['student_count'], 1)
+
+    # Response fields (allowlist)
+
+    def test_course_response_for_student_has_only_expected_fields(self):
+        listed = self.get_as(self.student_a, '/courses').json()
+        detail = self.get_as(self.student_a, f'/courses/{self.course.id}').json()
+
+        for course in (listed[0], detail):
+            self.assertEqual(set(course), self.COURSE_FIELDS)
+            self.assertIsNone(course['student_count'])
+
+    def test_assignment_response_has_only_expected_fields_for_student_and_instructor(self):
+        for user in (self.student_a, self.teacher_a):
+            with self.subTest(user=user.full_name):
+                [assignment] = self.get_as(user, f'/courses/{self.course.id}/assignments').json()
+
+                self.assertEqual(set(assignment), self.ASSIGNMENT_FIELDS)
+
+    def test_rubric_response_has_only_expected_fields(self):
+        RubricCriterion.objects.create(assignment=self.published, title='Correct output', max_points=5)
+
+        [criterion] = self.get_as(self.student_a, self.assignment_url(self.published, 'rubric')).json()
+
+        self.assertEqual(set(criterion), self.RUBRIC_FIELDS)
+
+    # Empty lists
+
+    def test_course_without_assignments_returns_an_empty_list(self):
+        Enrollment.objects.create(user=self.student_a, course=self.other_course)
+
+        response = self.get_as(self.student_a, f'/courses/{self.other_course.id}/assignments')
+
+        self.assertEqual((response.status_code, response.json()), (200, []))
+
+    def test_assignment_without_rubric_or_tests_returns_empty_lists(self):
+        for kind in ('rubric', 'tests'):
+            with self.subTest(kind=kind):
+                response = self.get_as(self.student_a, self.assignment_url(self.published, kind))
+
+                self.assertEqual((response.status_code, response.json()), (200, []))
