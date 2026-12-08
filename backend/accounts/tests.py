@@ -610,7 +610,10 @@ class ProfilePhotoTests(AuthTestCase):
         self.upload()
 
         response = self.client.get(reverse('auth-photo'))
-        self.addCleanup(response.close)
+        # Reading the body to the end closes the photo file, so Windows can delete
+        # the temporary media folder. Calling response.close() instead would send
+        # request_finished, which closes the test's database connection.
+        b''.join(response.streaming_content)
 
         self.assertEqual(response['Content-Type'], 'image/jpeg')
         self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
