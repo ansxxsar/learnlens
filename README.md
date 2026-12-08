@@ -42,6 +42,7 @@ The MVP will not include a native mobile application, languages beyond Python, J
 - [specifications.md](specifications.md) — product requirements, roles, user stories, and acceptance criteria
 - [development.md](development.md) — architecture, milestones, workflow, testing, and risks
 - [agents.md](agents.md) — rules for AI coding assistants contributing to the repository
+- [docs/TESTING.md](docs/TESTING.md) — how to run the backend and frontend tests, what they cover, and known gaps
 
 ## Technology
 
