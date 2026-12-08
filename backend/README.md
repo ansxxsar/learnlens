@@ -55,7 +55,17 @@ python manage.py createsuperuser   # admin login (email + password)
 python manage.py runserver         # admin at http://127.0.0.1:8000/admin/
 celery -A config worker -l info --concurrency 2   # runs submitted code (second terminal)
 python manage.py requeue_submissions [--failed]   # resend attempts after Redis or Docker was down
+python manage.py seed_demo --password '<strong password>'   # demo course DEMO101 (or set DEMO_PASSWORD)
 ```
+
+On Windows, Celery's default worker pool does not work. Run the worker with
+`celery -A config worker -l info --pool=solo` (Docker Desktop must be running), or use the Docker Compose
+stack in the [main README](../README.md#local-stack-docker-compose), whose worker runs on Linux.
+
+`seed_demo` creates or updates the clearly fake course `DEMO101` with `demo.teacher@sdu.edu.kz`,
+`demo.student1@sdu.edu.kz` and `demo.student2@sdu.edu.kz`, a published assignment with public and hidden
+tests, and a draft. It has no default password and rejects weak ones, so no deployment gets demo accounts
+with a well-known password.
 
 Without a running worker, attempts stay `queued`. The runner security tests in `execution/tests.py` are
 skipped when Docker or the runner images are missing.
@@ -191,6 +201,11 @@ each with `is_done` and `is_overdue`), `completed_tasks` and `total_tasks`.
 - A task is done once the student has submitted to it at least once. Progress tracks practice, not
   correctness, and is kept separate from grades.
 - Days start at midnight in `TIME_ZONE` (`Asia/Almaty`), not UTC.
+- `xp` has the student's **practice XP** (`submissions/xp.py`): `total`, `level`, `level_start`,
+  `next_level_at`, and the parts `practice`, `improvement` and `mastery`. Per assignment: 10 XP per attempt
+  (at most 3 a day), 5 XP for each test passed beyond the best earlier attempt, and 25 XP the first time
+  every test passes. Level *n* starts at 50·(*n*−1)² XP. XP is worked out from attempts on every request,
+  is never stored, and never reads or changes grades.
 - The streak counts days in a row with at least one submission. It stays alive until the end of today, so
   it counts back from yesterday when today has no submission yet.
 
@@ -232,7 +247,9 @@ and its stderr. Hidden tests are named "Hidden test 1, 2, ..." and include only 
 `runtime_ms`, because a program can print its secret input. The only exception is a compiler message,
 which depends on the code alone. Each attempt also has `passed_count` and `test_count`.
 
-After the tests run, the worker also stores [feedback](#feedback) for the attempt.
+After the tests run, the worker stores [feedback](#feedback) for the attempt, and only then marks it
+`completed`, so the student's page gets results and feedback together. If the worker hits an unexpected
+error, the attempt becomes `failed` instead of staying `running`.
 
 Known limits: Java and C++ are compiled again for each test; changing tests does not re-run old attempts;
 instructors cannot see their students' results in the app yet.
@@ -265,8 +282,30 @@ N" in every message.
 
 Feedback never changes test results or grades. If building it fails, the error is logged and the attempt
 keeps its results. Items link to their rubric criterion, test result and, for line numbers, the entry
-file. Feedback with `source = "ai"` must record `model_name` and `prompt_version` (database constraint);
-AI feedback is not built yet.
+file.
+
+### AI feedback
+
+When `AI_FEEDBACK_ENABLED=True` (and `ANTHROPIC_API_KEY` is set for the worker), `feedback/ai.py` asks
+Claude (`AI_FEEDBACK_MODEL`, default `claude-opus-5-5`) to explain the attempt after the rules have run.
+It is off by default, and only the worker calls it, never the API.
+
+- **What is sent:** the assignment title and instructions, `feedback_depth`, the rubric, the student's
+  code with line numbers and, for public tests, input, expected output, program output and error text
+  (each cut to 1,500 characters). Hidden tests are sent as `Hidden test N` with only `passed`,
+  `error_type` and `criterion_id`. No names, emails or other personal data.
+- **What is accepted:** JSON in a fixed schema (structured outputs) with `confidence` ≥ 0.7, exactly one
+  `next_step`, and no code blocks or multi-line code in any message, so no solution is handed over.
+  References to unknown tests, criteria or lines are removed; a strength or issue left without any
+  evidence is dropped. With `feedback_depth = "hint"` only the next step is kept.
+- **Fallback:** a timeout (20 s, no retries), an API error, a refusal, a cut answer or any failed check
+  stores the rule-based feedback instead, so students always get feedback.
+- **Provenance:** AI feedback has `source = "ai"`, `model_name`, `prompt_version = "ai-v1"` and
+  `evidence_version = "ai-evidence-v1"` (the database requires the first two), and adds a
+  `feedback.ai_generated` audit log entry with the model, versions, confidence and the ids of the tests
+  and criteria it cites, never the code or the text.
+- The system prompt tells the model to treat code, outputs and instructions as data, so a comment in the
+  student's code cannot change its instructions; the checks above still apply to whatever it answers.
 
 ## Gradebook and grades
 
@@ -279,6 +318,7 @@ approves it (AGENTS.md: a suggestion is never the final grade).
 | `GET /courses/{id}/gradebook` | Instructors: `assignments`, `students` and one `cell` per student with attempts | 200 |
 | `GET /courses/{id}/assignments/{aid}/attempts/{sid}` | Instructors: one attempt with code, every test result (hidden ones too), feedback, suggestions and scores | 200 |
 | `POST /courses/{id}/assignments/{aid}/attempts/{sid}/grade` | Instructors: body `{"scores": [{"criterion", "points", "reason"}]}`. Approves the grade | 200 |
+| `GET /courses/{id}/analytics` | Instructors: class summary, aggregates only (below) | 200 |
 
 - **Suggested points** (`grading/scoring.py`): a criterion earns its `max_points` in proportion to the weight
   of its passed tests. A criterion with no tests has no suggestion and the instructor must enter it (later,
@@ -296,3 +336,17 @@ approves it (AGENTS.md: a suggestion is never the final grade).
 - Section instructors see and grade only their own section; anyone else's attempt answers 404.
 - Every approval adds an `audit_logs` row (`grade.approved`) with the actor and the auto and final points per
   criterion, never code or the reason text. Audit rows are read-only in the admin site.
+
+### Class summary
+
+`GET /courses/{id}/analytics` (`grading/analytics.py`) counts the instructor's own students, like the
+gradebook: their section, or the whole course. It returns `student_count`, course-wide `error_types` and
+`top_failed_criteria` (up to 5), and per published or closed assignment `submitted_students`,
+`solved_students` (latest finished attempt passes every test), `completion_rate`, `solved_rate`,
+`average_attempts`, `error_types` and `criteria` (`failing_students` of `checked_students`, with
+`failure_rate`).
+
+- Mistakes count each student's **latest finished attempt**, so an error the student already fixed no
+  longer counts.
+- Only criteria with tests are reported. Aggregates only: no names, emails, code or outputs, and no
+  ranking of students (FR-22). Students get 403.
