@@ -1,0 +1,13 @@
+{
+  "name": "learnlens",
+  "private": true,
+  "description": "Build and start scripts for deploying LearnLens as one web service (Django API + built frontend).",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "npm ci --prefix frontend --include=dev && npm run build --prefix frontend && cd backend && python manage.py collectstatic --noinput",
+    "migrate": "cd backend && python manage.py migrate --noinput",
+    "start": "npm run migrate && cd backend && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --timeout 30"
+  }
+}

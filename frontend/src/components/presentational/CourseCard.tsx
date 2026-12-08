@@ -1,59 +1,61 @@
-import type { Course } from "../../types";
+import { Link } from "react-router-dom";
+import type { MyCourse } from "../../types";
 
 interface CourseCardProps {
-  course: Course;
-  onOpen: (courseSlug: string) => void;
+  course: MyCourse;
+  // Set on the course list, where the whole card opens the course.
+  isLink?: boolean;
 }
 
-export function CourseCard({ course, onOpen }: CourseCardProps) {
-  const progress =
-    course.totalLabs === 0
-      ? 0
-      : Math.round((course.completedLabs / course.totalLabs) * 100);
+const studentCountLabel = (count: number): string =>
+  count === 1 ? "1 student" : `${count} students`;
+
+export function CourseCard({ course, isLink = false }: CourseCardProps) {
+  const isTeaching = course.role === "instructor";
 
   return (
-    <article className="course-card">
-      <div
-        className={`course-card__banner course-card__banner--${course.color}`}
-      >
-        <span>{course.category}</span>
+    <article className={`course-card ${isLink ? "course-card--link" : ""}`}>
+      <div className="course-card__header">
+        <span className="course-card__code">{course.code}</span>
+        <span className="course-card__term">{course.term}</span>
       </div>
 
-      <div className="course-card__content">
-        <h3>{course.title}</h3>
+      <h3>
+        {isLink ? (
+          // The link covers the whole card through CSS, so the card is one
+          // big click target while screen readers hear only the title.
+          <Link className="course-card__link" to={`/course/${course.id}`}>
+            {course.title}
+          </Link>
+        ) : (
+          course.title
+        )}
+      </h3>
 
-        <p>{course.description}</p>
-
-        <span className="course-card__instructor">
-          Instructor: {course.instructor}
-        </span>
-
-        <div className="course-card__progress-header">
-          <span>Course progress</span>
-          <strong>{progress}%</strong>
+      <dl className="course-card__details">
+        <div>
+          <dt>Section</dt>
+          <dd>{course.sectionCode ?? "Whole course"}</dd>
         </div>
 
-        <div
-          className="course-card__progress"
-          role="progressbar"
-          aria-label={`${course.title} progress`}
-          aria-valuenow={progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div style={{ width: `${progress}%` }} />
-        </div>
-
-        <div className="course-card__footer">
-          <span>
-            {course.completedLabs} of {course.totalLabs} labs completed
-          </span>
-
-          <button type="button" onClick={() => onOpen(course.slug)}>
-            Open course
-          </button>
-        </div>
-      </div>
+        {isTeaching && course.studentCount !== null ? (
+          <div>
+            <dt>Students</dt>
+            <dd>{studentCountLabel(course.studentCount)}</dd>
+          </div>
+        ) : (
+          <div>
+            <dt>
+              {course.instructorNames.length > 1 ? "Teachers" : "Teacher"}
+            </dt>
+            <dd>
+              {course.instructorNames.length > 0
+                ? course.instructorNames.join(", ")
+                : "Not assigned yet"}
+            </dd>
+          </div>
+        )}
+      </dl>
     </article>
   );
 }

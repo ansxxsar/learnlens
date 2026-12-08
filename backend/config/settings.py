@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from dotenv import load_dotenv
 
@@ -29,7 +30,27 @@ SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+
+def _env_list(name, default=''):
+    """A comma-separated environment variable as a list, without empty items."""
+    return [item.strip() for item in os.environ.get(name, default).split(',') if item.strip()]
+
+
+ALLOWED_HOSTS = _env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
+CSRF_TRUSTED_ORIGINS = _env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
+
+# Render sets this to the service's public host name (e.g. learnlens.onrender.com).
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    CSRF_TRUSTED_ORIGINS.append(f'https://{RENDER_EXTERNAL_HOSTNAME}')
+
+# Render ends HTTPS at its proxy and forwards plain HTTP with this header. Trust it
+# only behind such a proxy (Render sets RENDER=true): elsewhere a client could send
+# the header itself. Without it, Django sees every request as HTTP and the CSRF
+# origin check rejects every POST from the HTTPS page.
+if os.environ.get('RENDER') == 'true' or os.environ.get('DJANGO_BEHIND_HTTPS_PROXY') == 'True':
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Application definition
@@ -45,6 +66,11 @@ INSTALLED_APPS = [
     # LearnLens apps
     'accounts',
     'courses',
+    'submissions',
+    'execution',
+    'feedback',
+    'grading',
+    'audit',
 ]
 
 # Custom user model (table "users" in the ERD). Must be set before the first migrate.
@@ -52,6 +78,8 @@ AUTH_USER_MODEL = 'accounts.User'
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Serves collected static files and the built frontend (see below).
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -83,16 +111,69 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
-DATABASES = {
-    'default': {
+def _database_from_url(url):
+    """Django settings from a postgres://user:password@host:port/name URL."""
+    parts = urlsplit(url)
+    if parts.scheme not in ('postgres', 'postgresql'):
+        raise ValueError('DATABASE_URL must be a postgres:// or postgresql:// URL')
+    return {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.environ.get('POSTGRES_DB', 'learnlens'),
-        'USER': os.environ.get('POSTGRES_USER', 'learnlens'),
-        'PASSWORD': os.environ.get('POSTGRES_PASSWORD', ''),
-        'HOST': os.environ.get('POSTGRES_HOST', 'localhost'),
-        'PORT': os.environ.get('POSTGRES_PORT', '5432'),
+        'NAME': unquote(parts.path.lstrip('/')),
+        'USER': unquote(parts.username or ''),
+        'PASSWORD': unquote(parts.password or ''),
+        'HOST': parts.hostname or '',
+        'PORT': str(parts.port or 5432),
+        # Reuse connections between requests instead of opening one per request.
+        'CONN_MAX_AGE': 60,
+        'CONN_HEALTH_CHECKS': True,
     }
+
+
+# DATABASE_URL (as Render's PostgreSQL provides it) wins over the POSTGRES_* variables.
+if os.environ.get('DATABASE_URL'):
+    DATABASES = {'default': _database_from_url(os.environ['DATABASE_URL'])}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ.get('POSTGRES_DB', 'learnlens'),
+            'USER': os.environ.get('POSTGRES_USER', 'learnlens'),
+            'PASSWORD': os.environ.get('POSTGRES_PASSWORD', ''),
+            'HOST': os.environ.get('POSTGRES_HOST', 'localhost'),
+            'PORT': os.environ.get('POSTGRES_PORT', '5432'),
+        }
+    }
+
+
+# API defaults. Every endpoint requires a signed-in user unless a view opts out.
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['accounts.authentication.SessionAuth'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
+    # Counted per IP address, and a whole classroom may share one, so this
+    # cannot be much stricter without blocking students at the start of a class.
+    'DEFAULT_THROTTLE_RATES': {
+        'sign_in': '30/minute',
+        'register': '30/minute',
+        # These two are counted per signed-in user.
+        'change_password': '10/minute',
+        'profile_photo': '30/hour',
+        # Per signed-in user; enough for quick resubmits, not for flooding.
+        'submission': '20/minute',
+    },
 }
+
+# Uploaded files. There is deliberately no MEDIA_URL: photos are only served
+# through an authenticated API view, never as public files.
+MEDIA_ROOT = os.environ.get('DJANGO_MEDIA_ROOT', BASE_DIR / 'media')
+
+# Only this university's email addresses can register.
+REGISTRATION_EMAIL_DOMAIN = 'sdu.edu.kz'
+
+# Cookies travel over HTTPS only, except in local development.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
 
 
 # Password validation
@@ -119,7 +200,9 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+# Times are stored in UTC (USE_TZ). This zone decides where a day starts for
+# daily progress and streaks: SDU is in Kazakhstan (UTC+5).
+TIME_ZONE = 'Asia/Almaty'
 
 USE_I18N = True
 
@@ -130,8 +213,52 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+# `manage.py collectstatic` copies the admin's CSS and JS here; WhiteNoise serves them.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {
+        # Without DEBUG, files get hashed names and long cache headers. In development
+        # (and tests) the plain storage avoids needing collectstatic first.
+        'BACKEND': (
+            'django.contrib.staticfiles.storage.StaticFilesStorage'
+            if DEBUG
+            else 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+        ),
+    },
+}
+
+# The production build of the frontend (`npm run build`). WhiteNoise serves its
+# files at the site root (/assets/..., /favicon.svg), and config.views.spa_index
+# returns its index.html for page routes, so one service serves app and API.
+FRONTEND_DIST_DIR = BASE_DIR.parent / 'frontend' / 'dist'
+WHITENOISE_ROOT = FRONTEND_DIST_DIR if FRONTEND_DIST_DIR.is_dir() else None
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# Optional AI feedback (feedback/ai.py), used only by the execution worker. Off
+# unless turned on; the rules' feedback is used whenever it is off or fails.
+# The SDK reads its credentials from ANTHROPIC_API_KEY (never commit it).
+AI_FEEDBACK_ENABLED = os.environ.get('AI_FEEDBACK_ENABLED', 'False') == 'True'
+AI_FEEDBACK_MODEL = os.environ.get('AI_FEEDBACK_MODEL', 'claude-opus-5-5')
+# One answer must arrive within this many seconds, or the rules' feedback is used (FR-16).
+AI_FEEDBACK_TIMEOUT_S = 20
+
+# Background jobs (execution/tasks.py). Redis is the broker; results are not
+# stored, because workers write their results to the database.
+CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://127.0.0.1:6379/0')
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_ACCEPT_CONTENT = ['json']
+# One job at a time per worker process, so a long run does not hold others.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# A broker outage must not hang the student's request: fail fast, keep the
+# attempt queued and log it (see execution.tasks.enqueue_submission).
+CELERY_TASK_PUBLISH_RETRY = False
+CELERY_BROKER_CONNECTION_TIMEOUT = 2
+CELERY_BROKER_TRANSPORT_OPTIONS = {'socket_connect_timeout': 2, 'socket_timeout': 5}
