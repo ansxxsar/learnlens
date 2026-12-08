@@ -241,6 +241,14 @@ WHITENOISE_ROOT = FRONTEND_DIST_DIR if FRONTEND_DIST_DIR.is_dir() else None
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
+# Optional AI feedback (feedback/ai.py), used only by the execution worker. Off
+# unless turned on; the rules' feedback is used whenever it is off or fails.
+# The SDK reads its credentials from ANTHROPIC_API_KEY (never commit it).
+AI_FEEDBACK_ENABLED = os.environ.get('AI_FEEDBACK_ENABLED', 'False') == 'True'
+AI_FEEDBACK_MODEL = os.environ.get('AI_FEEDBACK_MODEL', 'claude-opus-5-5')
+# One answer must arrive within this many seconds, or the rules' feedback is used (FR-16).
+AI_FEEDBACK_TIMEOUT_S = 20
+
 # Background jobs (execution/tasks.py). Redis is the broker; results are not
 # stored, because workers write their results to the database.
 CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://127.0.0.1:6379/0')

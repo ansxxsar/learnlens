@@ -1,7 +1,10 @@
+import json
+from types import SimpleNamespace
 from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
+from audit.models import AuditLog
 from courses.models import RubricCriterion
 from courses.models import TestCase as TestCaseModel  # django's TestCase is used below
 from execution.runner import RunOutcome
@@ -9,6 +12,7 @@ from execution.services import execute_submission
 from execution.tests import ExecutionTestCase
 from submissions.models import Submission
 
+from .ai import SYSTEM_PROMPT, AiFeedbackRejected, AnthropicProvider
 from .models import Feedback
 from .rules import (
     AttemptEvidence,
@@ -294,3 +298,187 @@ class StoredFeedbackTests(ExecutionTestCase):
 
         self.assertFalse(Feedback.objects.exists())
         self.assertIsNone(self.attempts().json()[0]['feedback'])
+
+
+class StubProvider:
+    """Stands in for the AI service, so tests never call the network."""
+
+    model = 'stub-model'
+
+    def __init__(self, answer=None, error=None):
+        self.answer = answer
+        self.error = error
+        self.evidence = None
+
+    def generate(self, prompt_evidence):
+        self.evidence = prompt_evidence
+        if self.error:
+            raise self.error
+        return self.answer(prompt_evidence) if callable(self.answer) else self.answer
+
+
+def good_answer(evidence, **changes):
+    public = next(t for t in evidence['tests'] if t['visibility'] == 'public')
+    answer = {
+        'summary': 'Your program handles the example but not every case.',
+        'confidence': 0.9,
+        'items': [
+            {'kind': 'next_step', 'message': 'Check what your code does with negative numbers.',
+             'criterion_id': None, 'test_result_id': None, 'line': None},
+            {'kind': 'strength', 'message': 'The example with "2 3" prints the right sum.',
+             'criterion_id': None, 'test_result_id': public['test_result_id'], 'line': None},
+            {'kind': 'issue', 'message': 'Line 1 reads the input in a way that fails one hidden test.',
+             'criterion_id': None, 'test_result_id': None, 'line': 1},
+        ],
+    }
+    answer.update(changes)
+    return answer
+
+
+@mock.patch('execution.services.run_code')
+class AiFeedbackTests(ExecutionTestCase):
+    def setUp(self):
+        super().setUp()
+        self.criterion = RubricCriterion.objects.create(assignment=self.assignment, title='Correct sum', max_points=5)
+        TestCaseModel.objects.update(criterion=self.criterion)
+
+    def outcome(self, stdout='', **fields):
+        return RunOutcome(stdout=stdout, stderr=fields.pop('stderr', ''), exit_code=fields.pop('exit_code', 0), **fields)
+
+    def run_with(self, run_code, provider):
+        run_code.side_effect = [
+            self.outcome('5\n'),
+            self.outcome('SECRET-OUT\n', stderr=PYTHON_VALUE_ERROR_WITH_SECRET, exit_code=1),
+        ]
+        submission = self.attempt(code='a, b = map(int, input().split())\nprint(a + b)\n')
+        with mock.patch('feedback.ai.get_provider', return_value=provider):
+            execute_submission(submission.id)
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, Submission.Status.COMPLETED)
+        return Feedback.objects.get(submission=submission)
+
+    def assert_rules_fallback(self, run_code, provider):
+        with self.assertLogs('feedback.ai', 'WARNING'):
+            feedback = self.run_with(run_code, provider)
+        self.assertEqual((feedback.source, feedback.model_name), ('rules', None))
+        self.assertFalse(AuditLog.objects.filter(action='feedback.ai_generated').exists())
+        return feedback
+
+    def test_valid_answer_is_stored_as_ai_feedback_with_provenance(self, run_code):
+        feedback = self.run_with(run_code, StubProvider(good_answer))
+
+        self.assertEqual(
+            (feedback.source, feedback.model_name, feedback.prompt_version, feedback.evidence_version),
+            ('ai', 'stub-model', 'ai-v1', 'ai-evidence-v1'),
+        )
+        items = list(feedback.items.all())
+        self.assertEqual([item.kind for item in items], ['strength', 'issue', 'next_step'])
+        # The criterion comes from the linked test; the line points into main.py.
+        self.assertEqual(items[0].criterion_id, self.criterion.id)
+        self.assertEqual((items[1].line_start, items[1].file.path), (1, 'main.py'))
+        log = AuditLog.objects.get(action='feedback.ai_generated')
+        self.assertEqual((log.details['model'], log.details['prompt_version']), ('stub-model', 'ai-v1'))
+        self.assertNotIn('negative numbers', str(log.details))
+
+    def test_student_sees_the_ai_feedback(self, run_code):
+        self.run_with(run_code, StubProvider(good_answer))
+
+        self.client.force_login(self.student)
+        feedback = self.client.get(self.url()).json()[0]['feedback']
+
+        self.assertEqual(feedback['source'], 'ai')
+        self.assertEqual(feedback['items'][-1]['kind'], 'next_step')
+
+    def test_model_never_receives_hidden_data_or_personal_details(self, run_code):
+        provider = StubProvider(good_answer)
+        self.run_with(run_code, provider)
+
+        sent = json.dumps(provider.evidence)
+        for secret in ('SECRET', self.student.email, self.student.full_name):
+            self.assertNotIn(secret, sent)
+        hidden = next(t for t in provider.evidence['tests'] if t['visibility'] == 'hidden')
+        self.assertEqual(set(hidden), {'test_result_id', 'name', 'visibility', 'passed', 'error_type', 'criterion_id'})
+        self.assertEqual(hidden['name'], 'Hidden test 1')
+        self.assertIn('   1 | a, b = map(int, input().split())', provider.evidence['code_with_line_numbers'])
+
+    def test_low_confidence_falls_back_to_rules(self, run_code):
+        self.assert_rules_fallback(run_code, StubProvider(lambda e: good_answer(e, confidence=0.4)))
+
+    def test_code_block_falls_back_to_rules(self, run_code):
+        def answer(evidence):
+            data = good_answer(evidence)
+            data['items'][1]['message'] = 'Use this:\n```python\nprint(sum(map(int, input().split())))\n```'
+            return data
+
+        self.assert_rules_fallback(run_code, StubProvider(answer))
+
+    def test_more_than_one_next_step_falls_back_to_rules(self, run_code):
+        def answer(evidence):
+            data = good_answer(evidence)
+            data['items'].append(dict(data['items'][0]))
+            return data
+
+        self.assert_rules_fallback(run_code, StubProvider(answer))
+
+    def test_service_errors_and_timeouts_fall_back_to_rules(self, run_code):
+        self.assert_rules_fallback(run_code, StubProvider(error=TimeoutError('slow')))
+
+    def test_malformed_answer_falls_back_to_rules(self, run_code):
+        self.assert_rules_fallback(run_code, StubProvider(['not', 'an', 'object']))
+
+    def test_unknown_references_are_removed_and_unsupported_items_dropped(self, run_code):
+        def answer(evidence):
+            data = good_answer(evidence)
+            data['items'][1].update(test_result_id=999_999, criterion_id=999_999)
+            data['items'][2]['line'] = 500
+            return data
+
+        feedback = self.run_with(run_code, StubProvider(answer))
+
+        # Both strength and issue lost their only evidence, so only the next step is left.
+        self.assertEqual(list(feedback.items.values_list('kind', flat=True)), ['next_step'])
+        self.assertEqual(AuditLog.objects.get().details['dropped_items'], 2)
+
+    def test_hint_depth_keeps_only_the_next_step(self, run_code):
+        self.assignment.feedback_depth = 'hint'
+        self.assignment.save()
+
+        feedback = self.run_with(run_code, StubProvider(good_answer))
+
+        self.assertEqual(list(feedback.items.values_list('kind', flat=True)), ['next_step'])
+
+    def test_ai_is_off_unless_enabled(self, run_code):
+        from .ai import get_provider
+
+        with override_settings(AI_FEEDBACK_ENABLED=False):
+            self.assertIsNone(get_provider())
+
+
+class AnthropicProviderTests(SimpleTestCase):
+    def provider(self, response):
+        provider = AnthropicProvider.__new__(AnthropicProvider)
+        provider.model = 'claude-test'
+        provider.client = SimpleNamespace(messages=SimpleNamespace(create=mock.Mock(return_value=response)))
+        return provider
+
+    def response(self, text, stop_reason='end_turn'):
+        return SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type='text', text=text)])
+
+    def test_sends_the_schema_and_reads_the_json_answer(self):
+        provider = self.provider(self.response('{"summary": "ok"}'))
+
+        self.assertEqual(provider.generate({'tests': []}), {'summary': 'ok'})
+
+        request = provider.client.messages.create.call_args.kwargs
+        self.assertEqual(request['model'], 'claude-test')
+        self.assertEqual(request['output_config']['format']['type'], 'json_schema')
+        self.assertEqual(request['system'], SYSTEM_PROMPT)
+
+    def test_refusal_or_cut_answer_is_rejected(self):
+        for stop_reason in ('refusal', 'max_tokens'):
+            with self.subTest(stop_reason), self.assertRaises(AiFeedbackRejected):
+                self.provider(self.response('{}', stop_reason)).generate({})
+
+    def test_invalid_json_is_rejected(self):
+        with self.assertRaises(AiFeedbackRejected):
+            self.provider(self.response('{not json')).generate({})

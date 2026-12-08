@@ -85,7 +85,11 @@ def _run_claimed(submission_id):
             )
             for test, verdict in verdicts
         )
-        submission.status = Status.COMPLETED
-        submission.save(update_fields=['status'])
 
+    # Feedback is built before the attempt is marked completed, so the student's
+    # page, which stops asking once the attempt is completed, gets results and
+    # feedback together, even when the AI takes a few seconds (at most
+    # settings.AI_FEEDBACK_TIMEOUT_S). A feedback failure never blocks this.
     safely_create_feedback(submission)
+    submission.status = Status.COMPLETED
+    submission.save(update_fields=['status'])
