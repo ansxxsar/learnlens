@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import type { DailyProgress } from "../../types";
+import type { DailyProgress, PracticeXp } from "../../types";
 import { formatDueDate } from "../../utils/assignments";
 
 interface DailyProgressPanelProps {
@@ -36,6 +36,40 @@ const todayMessage = (progress: DailyProgress): string => {
   }
   return "You haven't practiced today yet. Submit a task to start a streak.";
 };
+
+// Practice XP rewards practising and improving. It is never part of a grade,
+// so the panel says so next to the number.
+function XpSummary({ xp }: { xp: PracticeXp }) {
+  const span = xp.nextLevelAt - xp.levelStart;
+  const percent =
+    span === 0 ? 0 : Math.round(((xp.total - xp.levelStart) / span) * 100);
+
+  return (
+    <div className="daily-progress__tasks">
+      <div className="daily-progress__tasks-header">
+        <h3>Level {xp.level}</h3>
+        <span>
+          {xp.total} XP · {xp.nextLevelAt - xp.total} XP to level{" "}
+          {xp.level + 1}
+        </span>
+      </div>
+      <div
+        className="progress-bar"
+        role="progressbar"
+        aria-label={`Progress to level ${xp.level + 1}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <div className="progress-bar__value" style={{ width: `${percent}%` }} />
+      </div>
+      <p className="daily-progress__more">
+        {xp.practice} for practice · {xp.improvement} for newly passed tests ·{" "}
+        {xp.mastery} for fully solved tasks. Practice XP is not a grade.
+      </p>
+    </div>
+  );
+}
 
 export function DailyProgressPanel({ progress }: DailyProgressPanelProps) {
   const pending = progress.tasks.filter((task) => !task.isDone);
@@ -94,6 +128,8 @@ export function DailyProgressPanel({ progress }: DailyProgressPanelProps) {
           );
         })}
       </ol>
+
+      <XpSummary xp={progress.xp} />
 
       <div className="daily-progress__tasks">
         <div className="daily-progress__tasks-header">

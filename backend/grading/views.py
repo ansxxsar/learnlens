@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 
 from courses.permissions import IsCourseInstructor
 
+from .analytics import analytics_data, get_course_analytics
 from .selectors import check_can_grade, get_attempt_for_review, get_gradebook, submissions_for_review
 from .serializers import ApproveGradeSerializer, gradebook_data, review_data
 from .services import approve_grade
@@ -55,3 +56,11 @@ class ApproveGradeView(AttemptReviewMixin, APIView):
         # Re-read so the response shows the saved scores.
         return self.respond(self.get_attempt(request, course_id, assignment_id, submission_id))
 
+
+class CourseAnalyticsView(APIView):
+    """Aggregated results of the instructor's students. No names, no ranking."""
+
+    permission_classes = [IsCourseInstructor]
+
+    def get(self, request, course_id):
+        return Response(analytics_data(get_course_analytics(course_id, request.user)))

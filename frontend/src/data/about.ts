@@ -73,12 +73,12 @@ export const howItWorks = [
   {
     who: "LearnLens",
     title: "Explain the result",
-    text: "AI feedback uses the test results and rubric, without giving away the solution.",
+    text: "Feedback explains the test results against the rubric, without giving away the solution.",
   },
   {
     who: "Student",
     title: "Think and try again",
-    text: "Answer a short question, improve your code and submit again.",
+    text: "Read the feedback, improve your code and submit again.",
   },
   {
     who: "Everyone",
@@ -96,7 +96,7 @@ export const principles = [
   {
     symbol: "✓",
     title: "Feedback is based on evidence",
-    text: "It comes from test results and the rubric. If the AI service is down, students still get their test results.",
+    text: "It comes from test results and the rubric. If the AI service is down, students still get rule-based feedback and their test results.",
   },
   {
     symbol: "?",
@@ -106,7 +106,7 @@ export const principles = [
   {
     symbol: "★",
     title: "XP is not a grade",
-    text: "Daily tasks and streaks show your practice habit, and stay separate from official grades.",
+    text: "Practice XP, levels and streaks show your practice habit, and stay separate from official grades.",
   },
 ];
 

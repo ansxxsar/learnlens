@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.sessions.models import Session
 from django.core.cache import cache
@@ -223,6 +224,15 @@ class AccountTypeTests(AuthTestCase):
 
         self.assertIsNone(get_course_role(user, self.course.id))
 
+    # The admin page links its CSS through the static storage. Without DEBUG that is
+    # the manifest storage, which needs collectstatic first (as in CI), so the test
+    # uses plain storage to stay independent of build output.
+    @override_settings(
+        STORAGES={
+            **settings.STORAGES,
+            'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+        }
+    )
     def test_admin_filter_lists_only_teachers_without_a_course(self):
         waiting = get_user_model().objects.create_user(email='teacher@sdu.edu.kz', full_name='T', password=PASSWORD)
         get_user_model().objects.create_user(email='251122004@sdu.edu.kz', full_name='S', password=PASSWORD)
@@ -610,6 +620,10 @@ class ProfilePhotoTests(AuthTestCase):
         self.upload()
 
         response = self.client.get(reverse('auth-photo'))
+        # Reading the body to the end closes the photo file, so Windows can delete
+        # the temporary media folder. Calling response.close() instead would send
+        # request_finished, which closes the test's database connection.
+        b''.join(response.streaming_content)
 
         self.assertEqual(response['Content-Type'], 'image/jpeg')
         self.assertEqual(response['X-Content-Type-Options'], 'nosniff')

@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { useCourseAnalytics } from "../../hooks/useCourseAnalytics";
 import { useGradebook } from "../../hooks/useGradebook";
 import type { GradebookCell } from "../../types";
+import { AnalyticsPanel } from "../presentational/AnalyticsPanel";
 import { GradebookTable } from "../presentational/GradebookTable";
 import { AttemptReviewContainer } from "./AttemptReviewContainer";
 import { Skeleton } from "../presentational/Skeleton";
@@ -11,6 +13,7 @@ interface GradebookContainerProps {
 
 export function GradebookContainer({ courseId }: GradebookContainerProps) {
   const { gradebook, error, reload } = useGradebook(courseId);
+  const { analytics, error: analyticsError } = useCourseAnalytics(courseId);
   const [selected, setSelected] = useState<GradebookCell | null>(null);
 
   if (error) return <p className="error-message">{error}</p>;
@@ -51,6 +54,9 @@ export function GradebookContainer({ courseId }: GradebookContainerProps) {
           onClose={() => setSelected(null)}
         />
       )}
+
+      {analytics && <AnalyticsPanel analytics={analytics} />}
+      {analyticsError && <p className="error-message">{analyticsError}</p>}
     </div>
   );
 }

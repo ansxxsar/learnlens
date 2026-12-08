@@ -115,6 +115,17 @@ class ExecuteSubmissionTests(ExecutionTestCase):
         self.assertEqual(submission.status, Status.FAILED)
         self.assertFalse(TestResult.objects.exists())
 
+    def test_unexpected_error_marks_the_attempt_failed_instead_of_running(self, run_code):
+        run_code.side_effect = ValueError('bug in the worker')
+        submission = self.attempt()
+
+        with self.assertLogs('execution.services', level='ERROR'):
+            execute_submission(submission.id)
+
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, Status.FAILED)
+        self.assertFalse(TestResult.objects.exists())
+
     def test_attempt_not_queued_is_skipped(self, run_code):
         submission = self.attempt(status=Status.RUNNING)
 

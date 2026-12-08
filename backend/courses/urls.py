@@ -1,6 +1,6 @@
 from django.urls import path
 
-from grading.views import ApproveGradeView, AttemptReviewView, GradebookView
+from grading.views import ApproveGradeView, AttemptReviewView, CourseAnalyticsView, GradebookView
 from submissions.views import MyAttemptsView
 
 from .views import (
@@ -36,6 +36,7 @@ urlpatterns = [
     path(f'{ASSIGNMENT}/tests/<int:test_id>', TestCaseDetailView.as_view(), name='test-case'),
     # Instructors only: the gradebook, one attempt in full, and approving its grade.
     path('<int:course_id>/gradebook', GradebookView.as_view(), name='gradebook'),
+    path('<int:course_id>/analytics', CourseAnalyticsView.as_view(), name='course-analytics'),
     path(f'{ASSIGNMENT}/attempts/<int:submission_id>', AttemptReviewView.as_view(), name='attempt-review'),
     path(f'{ASSIGNMENT}/attempts/<int:submission_id>/grade', ApproveGradeView.as_view(), name='attempt-grade'),
 ]

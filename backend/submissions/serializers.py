@@ -156,8 +156,20 @@ class WeekDaySerializer(serializers.Serializer):
     submissions = serializers.IntegerField()
 
 
+class XpSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    level = serializers.IntegerField()
+    level_start = serializers.IntegerField()
+    next_level_at = serializers.IntegerField()
+    practice = serializers.IntegerField()
+    improvement = serializers.IntegerField()
+    mastery = serializers.IntegerField()
+
+
 class DailyProgressSerializer(serializers.Serializer):
     today = serializers.DateField()
+    # Practice XP: a reward for practising, never part of a grade.
+    xp = XpSerializer()
     streak_days = serializers.IntegerField()
     practiced_today = serializers.BooleanField()
     week = serializers.SerializerMethodField()

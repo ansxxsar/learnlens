@@ -2,8 +2,9 @@ from rest_framework import serializers
 
 
 class FeedbackItemSerializer(serializers.Serializer):
-    """Messages are written by the rules to be safe for students: hidden tests
-    appear only by their number and verdict (feedback/rules.py)."""
+    """Messages are safe for students: the rules name hidden tests only by their
+    number and verdict (feedback/rules.py), and the AI never receives hidden test
+    data in the first place (feedback/ai.py)."""
 
     kind = serializers.CharField()
     message = serializers.CharField()

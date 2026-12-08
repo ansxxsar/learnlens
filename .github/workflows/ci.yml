@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: learnlens
+          POSTGRES_USER: learnlens
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U learnlens" --health-interval 5s --health-retries 20
+    env:
+      # Test-only values; no real secret is used in CI.
+      DJANGO_SECRET_KEY: ci-only-secret-key
+      POSTGRES_DB: learnlens
+      POSTGRES_USER: learnlens
+      POSTGRES_PASSWORD: ci-only-password
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      # The runner security tests (no network, limits, read-only files) need these images.
+      - name: Runner images
+        run: |
+          docker pull -q python:3.12-alpine
+          docker pull -q node:22-alpine
+          docker pull -q eclipse-temurin:21-jdk-alpine
+          docker build -q -t learnlens-runner-cpp:1 -f execution/images/cpp.Dockerfile execution/images
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py test --noinput
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
